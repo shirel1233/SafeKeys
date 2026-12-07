@@ -1,0 +1,139 @@
+package app.safekeys.accessibility
+
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import app.safekeys.alerts.AlertActivity
+import app.safekeys.detection.Severity
+import app.safekeys.notifications.AlertNotifier
+import app.safekeys.notifications.ConversationInfo
+
+/**
+ * Small banner shown over the open chat. Uses an accessibility overlay window,
+ * so no SYSTEM_ALERT_WINDOW permission is needed. Hides itself after a few seconds.
+ */
+class ChatOverlay(private val service: AccessibilityService) {
+
+    private val windowManager = service.getSystemService(WindowManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+    private val hideRunnable = Runnable { hide() }
+    private var view: View? = null
+
+    // The banner text is built from Hebrew strings in code on purpose (personal, single-language app).
+    @SuppressLint("SetTextI18n")
+    fun show(info: ConversationInfo) {
+        hide()
+
+        val banner = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(10), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(colorFor(info.severity))
+            }
+            elevation = dp(6).toFloat()
+        }
+
+        banner.addView(TextView(service).apply {
+            text = "⚠ " + AlertNotifier.titleFor(info)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            maxLines = 2
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        val section = if (info.severity == Severity.HIGH) AlertActivity.SECTION_HELP else AlertActivity.SECTION_REPLIES
+        banner.addView(pill(if (info.severity == Severity.HIGH) "עזרה" else "תגובות") {
+            openAlertScreen(info.conversationId, section)
+            hide()
+        })
+        banner.addView(pill("✕") { hide() })
+
+        val wrapper = FrameLayout(service).apply {
+            setPadding(dp(12), 0, dp(12), 0)
+            addView(banner)
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP
+            y = dp(96)
+        }
+
+        try {
+            windowManager.addView(wrapper, params)
+            view = wrapper
+            handler.postDelayed(hideRunnable, VISIBLE_MS)
+        } catch (e: RuntimeException) {
+            view = null
+        }
+    }
+
+    fun hide() {
+        handler.removeCallbacks(hideRunnable)
+        val v = view ?: return
+        view = null
+        try {
+            windowManager.removeView(v)
+        } catch (e: RuntimeException) {
+            // Already removed.
+        }
+    }
+
+    private fun pill(label: String, onClick: () -> Unit) = TextView(service).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(Color.argb(60, 255, 255, 255))
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(6) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun openAlertScreen(conversationId: String, section: Int) {
+        service.startActivity(
+            Intent(service, AlertActivity::class.java)
+                .putExtra(AlertActivity.EXTRA_CONVERSATION_ID, conversationId)
+                .putExtra(AlertActivity.EXTRA_SECTION, section)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
+    }
+
+    private fun colorFor(severity: Severity): Int = when (severity) {
+        Severity.HIGH -> Color.parseColor("#B3261E")
+        Severity.MEDIUM -> Color.parseColor("#9A5B13")
+        else -> Color.parseColor("#4A4A55")
+    }
+
+    private fun dp(v: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), service.resources.displayMetrics).toInt()
+
+    private companion object {
+        const val VISIBLE_MS = 8_000L
+    }
+}

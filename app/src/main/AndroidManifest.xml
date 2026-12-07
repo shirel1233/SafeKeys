@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Permissions and how each one is turned on:
+        - BIND_INPUT_METHOD (keyboard service): Settings > Keyboards > enable SafeKeys.
+        - POST_NOTIFICATIONS (Android 13+ runtime): asked from the setup screen.
+        - BIND_NOTIFICATION_LISTENER_SERVICE: Settings > Notification access > SafeKeys.
+        - BIND_ACCESSIBILITY_SERVICE: Settings > Accessibility > Installed apps > SafeKeys.
+          The chat overlay uses TYPE_ACCESSIBILITY_OVERLAY, so SYSTEM_ALERT_WINDOW is not needed.
+        On Android 13+ a sideloaded app may need "Allow restricted settings" before
+        notification access and accessibility can be turned on.
+        No INTERNET permission: nothing can leave the device.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        USE_FULL_SCREEN_INTENT: urgent help (threat, extortion, sexual request, self-harm)
+        opens full screen when the phone is locked. On Android 14+ the user can turn it
+        on/off in Settings > Apps > SafeKeys > "Full screen notifications"; the setup screen links there.
+    -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- Lets "open the chat" fall back to launching the monitored app. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="com.instagram.android" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.samsung.android.messaging" />
+    </queries>
+
+    <application
+        android:name=".SafeKeysApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SafeKeys">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".keyboard.SafeKeysIme"
+            android:exported="true"
+            android:label="@string/ime_label"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
+        <service
+            android:name=".notifications.NotificationMonitorService"
+            android:exported="true"
+            android:label="@string/listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".accessibility.ChatScreenMonitorService"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_config" />
+        </service>
+
+        <activity
+            android:name=".alerts.AlertActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity="app.safekeys.alerts" />
+
+        <!-- Shown over the lock screen (set in code: setShowWhenLocked / setTurnScreenOn). -->
+        <activity
+            android:name=".alerts.DangerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity="app.safekeys.danger" />
+
+        <receiver
+            android:name=".notifications.AlertActionReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name=".settings.ConsentActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false"
+            android:label="הגדרות SafeKeys" />
+
+        <!-- Incognito: quick settings tile and the "back to monitoring" notification button. -->
+        <service
+            android:name=".incognito.IncognitoTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_incognito"
+            android:label="SafeKeys Incognito"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".incognito.IncognitoStopReceiver"
+            android:exported="false" />
+
+    </application>
+
+</manifest>

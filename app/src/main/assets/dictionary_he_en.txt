@@ -1,0 +1,72 @@
+# SafeKeys dictionary - format: severity|category|term
+# severity: low | medium | high
+# category: INSULT | HUMILIATION | PRESSURE | THREAT | EXTORTION | SEXUAL | SELF_HARM
+# Threats, extortion, sexual requests and self-harm are mostly detected by patterns in
+# RuleClassifier.kt (they need word order); single words for them can still be added here.
+# Terms are normalized automatically (niqqud, final letters, ט/ת and ק/כ, repeats, leet),
+# and Hebrew words of 4+ consonants also match without ו/י ("מטמטם" = "מטומטם").
+# Extra words without rebuilding: put lines in the same format in
+#   Android/data/app.safekeys/files/dictionary_extra.txt  and press "reload dictionary".
+# Edit this file freely - no code change needed. Lines starting with # are ignored.
+# Seed list: starting point only. Review and extend it yourself.
+
+# --- Hebrew insults (low) ---
+low|INSULT|טיפש
+low|INSULT|טיפשה
+low|INSULT|אידיוט
+low|INSULT|אידיוטית
+low|INSULT|מטומטם
+low|INSULT|מטומטמת
+low|INSULT|דביל
+low|INSULT|דבילי
+low|INSULT|פתטי
+# Not included on purpose (too many false positives in everyday talk): זבל, דפוק, מגוחך, אפס
+
+# --- Hebrew insults (medium) ---
+medium|INSULT|מניאק
+medium|INSULT|חרא
+medium|INSULT|בן זונה
+medium|HUMILIATION|חסר ערך
+medium|HUMILIATION|לוזר
+medium|HUMILIATION|מכוער
+medium|HUMILIATION|מכוערת
+medium|HUMILIATION|אף אחד לא רוצה אותך
+medium|HUMILIATION|אף אחד לא אוהב אותך
+medium|HUMILIATION|לך תמות
+
+# --- Hebrew slang phrases (stage 5) ---
+low|INSULT|סתום את הפה
+low|INSULT|סתמי את הפה
+medium|HUMILIATION|חתיכת אפס
+medium|HUMILIATION|חתיכת זבל
+medium|HUMILIATION|ילד כאפות
+medium|HUMILIATION|אף אחד לא סובל אותך
+
+# --- Hebrew written in Latin letters ---
+low|INSULT|tipesh
+low|INSULT|tipsha
+low|INSULT|metumtam
+low|INSULT|metumtemet
+low|INSULT|debil
+medium|INSULT|maniak
+medium|INSULT|ben zona
+medium|HUMILIATION|luzer
+medium|HUMILIATION|mechoar
+medium|HUMILIATION|mechoeret
+
+# --- Emojis (the normalizer turns them into these words) ---
+# 🖕 fingermoji · 💩 poopmoji · 🤡 clownmoji
+# 🔪🔫🗡💣 weaponmoji is handled in code: only counts when aimed at someone ("אותך", "you").
+low|INSULT|fingermoji
+low|INSULT|poopmoji
+low|HUMILIATION|clownmoji
+
+# --- English (low / medium) ---
+low|INSULT|stupid
+low|INSULT|idiot
+low|INSULT|dumb
+low|INSULT|moron
+low|INSULT|loser
+medium|HUMILIATION|worthless
+medium|HUMILIATION|ugly
+medium|HUMILIATION|nobody likes you

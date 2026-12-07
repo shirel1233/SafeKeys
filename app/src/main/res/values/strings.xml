@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SafeKeys</string>
+    <string name="ime_label">SafeKeys מקלדת</string>
+    <string name="listener_label">SafeKeys – ניטור הודעות נכנסות</string>
+    <string name="a11y_label">SafeKeys – זיהוי בשיחה הפתוחה</string>
+    <string name="a11y_description">SafeKeys קורא את השיחה הפתוחה רק בוואטסאפ, טלגרם, אינסטגרם ובאפליקציית ההודעות, כדי לזהות הודעות פוגעניות שמגיעות אליך ולהציג התראה קטנה מעל השיחה. הניתוח מתבצע על המכשיר בלבד: הטקסט לא נשמר ולא נשלח, ולאפליקציה אין גישה לאינטרנט. שדות סיסמה, שדה ההקלדה ואפליקציות אחרות (כמו בנקים ותשלומים) לא נקראים.</string>
+</resources>

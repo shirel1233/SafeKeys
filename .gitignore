@@ -1,0 +1,26 @@
+# Gradle / build output
+.gradle/
+build/
+**/build/
+.kotlin/
+
+# Local machine configuration (SDK paths)
+local.properties
+
+# IntelliJ / Android Studio
+.idea/caches/
+.idea/workspace.xml
+.idea/shelf/
+.idea/deploymentTargetSelector.xml
+*.iml
+
+# Native / OS files
+.DS_Store
+Thumbs.db
+*.log
+
+# Signing keys and release artifacts
+*.jks
+*.keystore
+*.apk
+*.aab
