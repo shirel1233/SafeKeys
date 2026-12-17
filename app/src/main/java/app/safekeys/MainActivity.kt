@@ -15,13 +15,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -31,7 +35,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +60,27 @@ import app.safekeys.notifications.ConversationRegistry
 import app.safekeys.notifications.MutedConversations
 import app.safekeys.notifications.NotificationMonitorService
 
+private val SetupColors = lightColorScheme(
+    primary = Color(0xFF642B87),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFF0E5FC),
+    onPrimaryContainer = Color(0xFF302139),
+    secondaryContainer = Color(0xFFFCE4EF),
+    onSecondaryContainer = Color(0xFF532340),
+    background = Color(0xFFFBF7FF),
+    onBackground = Color(0xFF302139),
+    surface = Color.White,
+    onSurface = Color(0xFF302139),
+    surfaceVariant = Color.White,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color.White,
+    onSurfaceVariant = Color(0xFF59465F),
+    outline = Color(0xFF806986),
+)
+
 class MainActivity : ComponentActivity() {
 
     /** Bumped on every resume so the checklist re-reads the system state. */
@@ -66,8 +93,14 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(this, ConsentActivity::class.java))
         }
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(
+                colorScheme = SetupColors,
+                shapes = MaterialTheme.shapes.copy(medium = RoundedCornerShape(18.dp)),
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
                     SetupScreen(resumeTick.intValue)
                 }
             }
@@ -96,6 +129,9 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
 
     val settings by AppState.settings.collectAsState()
 
+    val completedSteps = listOf(keyboardOn, notificationsOn, listenerOn, accessibilityOn, fullScreenOn)
+        .count { it }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
             modifier = Modifier
@@ -104,7 +140,35 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("SafeKeys", style = MaterialTheme.typography.headlineMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "SafeKeys",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    "מקלדת שעוזרת לך לחשוב רגע לפני שליחה",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (keyboardOn) "המקלדת מופעלת במכשיר" else "בואי נפעיל את המקלדת",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text("$completedSteps מתוך 5 שלבי הגדרה הושלמו")
+                }
+            }
             if (!MonitoringRules.hasConsent(settings)) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,9 +186,14 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
             ) { Text("הגדרות: רגישות, אפליקציות, סטטיסטיקה ומילון") }
             Text(
                 "כל הניתוח מתבצע על המכשיר. לאפליקציה אין הרשאת אינטרנט, " +
-                    "תוכן ההודעות לא נשמר, ובשדות סיסמה, מספרים וטלפון לא מתבצע ניתוח.",
+                        "תוכן ההודעות לא נשמר, ובשדות סיסמה, מספרים וטלפון לא מתבצע ניתוח.",
             )
 
+            Text(
+                "שלבי ההגדרה",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
             Step(
                 title = "1. מקלדת SafeKeys",
                 done = keyboardOn,
@@ -156,7 +225,7 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
                 title = "3. גישה להתראות (הודעות נכנסות)",
                 done = listenerOn,
                 explanation = "SafeKeys קורא רק התראות של וואטסאפ, טלגרם, אינסטגרם ו-SMS, " +
-                    "בודק את ההודעה האחרונה על המכשיר ולא שומר אותה.",
+                        "בודק את ההודעה האחרונה על המכשיר ולא שומר אותה.",
             ) {
                 Button(onClick = { openListenerSettings(context) }) { Text("פתח גישה להתראות") }
             }
@@ -165,7 +234,7 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
                 title = "4. שירות נגישות (השיחה הפתוחה)",
                 done = accessibilityOn,
                 explanation = "מזהה הודעות פוגעניות שמגיעות כשהשיחה פתוחה ומציג התראה קטנה מעל השיחה. " +
-                    "קורא רק את 4 אפליקציות הצ'אט, לא את שדה ההקלדה ולא סיסמאות, ולא שומר טקסט.",
+                        "קורא רק את 4 אפליקציות הצ'אט, לא את שדה ההקלדה ולא סיסמאות, ולא שומר טקסט.",
             ) {
                 Text(
                     "בהגדרות: נגישות ← אפליקציות שהורדו (או \"שירותים מותקנים\") ← SafeKeys ← הפעל.",
@@ -180,7 +249,7 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
                 title = "5. מסך עזרה במצבי סכנה",
                 done = fullScreenOn,
                 explanation = "באיום, סחיטה, בקשה מינית או פגיעה עצמית יופיע מסך עזרה מלא עם 105, 100 וער\"ן 1201, " +
-                    "גם כשהמסך נעול. הכפתורים רק פותחים את החייגן.",
+                        "גם כשהמסך נעול. הכפתורים רק פותחים את החייגן.",
             ) {
                 Button(onClick = { openFullScreenIntentSettings(context) }) {
                     Text("אפשר התראות במסך מלא")
@@ -222,10 +291,37 @@ private fun Step(
     explanation: String,
     actions: @Composable () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            Text(if (done) "✓ פעיל" else "✗ עדיין לא פעיל")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (done) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (done) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        if (done) "פעיל" else "נדרשת הפעלה",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
             Text(explanation, style = MaterialTheme.typography.bodySmall)
             if (!done) actions()
         }
@@ -239,7 +335,7 @@ private fun RestrictedSettingsHelp(context: Context) {
             Text("המתג אפור? \"הגדרה מוגבלת\"", fontWeight = FontWeight.Bold)
             Text(
                 "מאנדרואיד 13, אפליקציה שהותקנה מקובץ APK ולא מחנות לא יכולה לקבל גישה להתראות " +
-                    "או לנגישות עד שמאשרים זאת ידנית. כך מאשרים:",
+                        "או לנגישות עד שמאשרים זאת ידנית. כך מאשרים:",
             )
             Text("1. נסה להפעיל את המתג פעם אחת. תופיע הודעה שההגדרה מוגבלת. סגור אותה.")
             Text("2. לחץ על \"פתח את פרטי האפליקציה\" למטה.")
