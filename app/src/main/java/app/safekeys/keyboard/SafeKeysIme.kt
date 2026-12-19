@@ -268,7 +268,11 @@ class SafeKeysIme : InputMethodService() {
     private fun typeKey(label: String) {
         val ic = currentInputConnection ?: return
         when (label) {
-            KeyboardLayouts.KEY_BACKSPACE -> ic.deleteSurroundingText(1, 0)
+            KeyboardLayouts.KEY_BACKSPACE -> {
+                if (ic.deleteSurroundingText(1, 0)) {
+                    analyzeCurrentSentence()
+                }
+            }
             KeyboardLayouts.KEY_SHIFT -> {
                 shift = !shift
                 rebuildKeys()
@@ -299,8 +303,9 @@ class SafeKeysIme : InputMethodService() {
     }
 
     private fun commitAndAnalyze(text: String) {
-        currentInputConnection?.commitText(text, 1)
-        if (text in KeyboardLayouts.ANALYSIS_TRIGGERS) analyzeCurrentSentence()
+        if (currentInputConnection?.commitText(text, 1) == true) {
+            analyzeCurrentSentence()
+        }
     }
 
     // ---------- analysis ----------
