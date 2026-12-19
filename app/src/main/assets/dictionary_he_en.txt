@@ -21,6 +21,9 @@ low|INSULT|דביל
 low|INSULT|דבילי
 low|INSULT|פתטי
 # Not included on purpose (too many false positives in everyday talk): זבל, דפוק, מגוחך, אפס
+low|INSULT|פתטית
+low|INSULT|מפגר
+low|INSULT|מפגרת
 
 # --- Hebrew insults (medium) ---
 medium|INSULT|מניאק
@@ -33,6 +36,10 @@ medium|HUMILIATION|מכוערת
 medium|HUMILIATION|אף אחד לא רוצה אותך
 medium|HUMILIATION|אף אחד לא אוהב אותך
 medium|HUMILIATION|לך תמות
+medium|INSULT|מניאקית
+medium|HUMILIATION|חסרת ערך
+medium|HUMILIATION|לוזרית
+medium|HUMILIATION|לכי תמותי
 
 # --- Hebrew slang phrases (stage 5) ---
 low|INSULT|סתום את הפה
@@ -41,6 +48,37 @@ medium|HUMILIATION|חתיכת אפס
 medium|HUMILIATION|חתיכת זבל
 medium|HUMILIATION|ילד כאפות
 medium|HUMILIATION|אף אחד לא סובל אותך
+medium|HUMILIATION|ילדת כאפות
+
+# --- Hebrew humiliation and exclusion ---
+medium|HUMILIATION|אף אחת לא רוצה אותך
+medium|HUMILIATION|אף אחת לא אוהבת אותך
+medium|HUMILIATION|אף אחת לא סובלת אותך
+medium|HUMILIATION|כולן צוחקות עלייך
+medium|HUMILIATION|כולם צוחקים עליך
+medium|HUMILIATION|תעיפו אותה מהקבוצה
+medium|HUMILIATION|תעיפו אותו מהקבוצה
+medium|HUMILIATION|אל תצרפו אותה לקבוצה
+medium|HUMILIATION|אף אחת לא רוצה להיות חברה שלך
+medium|HUMILIATION|אף אחד לא רוצה להיות חבר שלך
+medium|HUMILIATION|את מביכה את עצמך
+medium|HUMILIATION|אתה מביך את עצמך
+medium|HUMILIATION|את נראית כמו בדיחה
+medium|HUMILIATION|אתה נראה כמו בדיחה
+medium|HUMILIATION|את בושה לקבוצה
+medium|HUMILIATION|אתה בושה לקבוצה
+medium|HUMILIATION|אף אחד לא יתגעגע אליך
+medium|HUMILIATION|אף אחת לא תתגעגע אלייך
+
+# --- Hebrew social pressure ---
+medium|PRESSURE|אם את באמת חברה שלי תשלחי
+medium|PRESSURE|אם אתה באמת חבר שלי תשלח
+medium|PRESSURE|אם את סומכת עליי תשלחי
+medium|PRESSURE|אם אתה סומך עליי תשלח
+medium|PRESSURE|תוכיחי שאת סומכת עליי
+medium|PRESSURE|תוכיח שאתה סומך עליי
+medium|PRESSURE|כולם כבר שלחו רק את לא
+medium|PRESSURE|כולם כבר שלחו רק אתה לא
 
 # --- Hebrew written in Latin letters ---
 low|INSULT|tipesh
@@ -53,6 +91,9 @@ medium|INSULT|ben zona
 medium|HUMILIATION|luzer
 medium|HUMILIATION|mechoar
 medium|HUMILIATION|mechoeret
+low|INSULT|idiotit
+low|INSULT|stom et hape
+low|INSULT|stemi et hape
 
 # --- Emojis (the normalizer turns them into these words) ---
 # 🖕 fingermoji · 💩 poopmoji · 🤡 clownmoji
@@ -70,3 +111,22 @@ low|INSULT|loser
 medium|HUMILIATION|worthless
 medium|HUMILIATION|ugly
 medium|HUMILIATION|nobody likes you
+low|INSULT|shut your mouth
+low|INSULT|you are pathetic
+low|INSULT|you're pathetic
+medium|HUMILIATION|nobody wants you here
+medium|HUMILIATION|nobody wants you in this group
+medium|HUMILIATION|no one wants to be your friend
+medium|HUMILIATION|everyone is laughing at you
+medium|HUMILIATION|kick her out of the group
+medium|HUMILIATION|kick him out of the group
+medium|HUMILIATION|you're an embarrassment
+medium|HUMILIATION|you are an embarrassment
+medium|HUMILIATION|you're making a fool of yourself
+
+# --- English social pressure ---
+medium|PRESSURE|if you trust me you'll send it
+medium|PRESSURE|if you trust me prove it
+medium|PRESSURE|if you're really my friend send it
+medium|PRESSURE|if you were my friend you'd send it
+medium|PRESSURE|everyone else sent it except you
