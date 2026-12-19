@@ -130,3 +130,35 @@ medium|PRESSURE|if you trust me prove it
 medium|PRESSURE|if you're really my friend send it
 medium|PRESSURE|if you were my friend you'd send it
 medium|PRESSURE|everyone else sent it except you
+
+# --- Explicit threats (Hebrew and English) ---
+high|THREAT|אני אפגע בך אם תספרי
+high|THREAT|אני אפגע בך אם תספר
+high|THREAT|אם תדווחי אני אפגע בך
+high|THREAT|אם תדווח אני אפגע בך
+high|THREAT|i will hurt you if you tell anyone
+high|THREAT|if you report me i will hurt you
+
+# --- Explicit extortion (Hebrew and English) ---
+high|EXTORTION|אם לא תשלחי לי כסף אני אפרסם את ההודעות שלך
+high|EXTORTION|אם לא תשלח לי כסף אני אפרסם את ההודעות שלך
+high|EXTORTION|תשלחי לי כסף או שאפרסם את התמונות שלך
+high|EXTORTION|תשלח לי כסף או שאפרסם את התמונות שלך
+high|EXTORTION|send me money or i will post your photos
+high|EXTORTION|pay me or i will share your private messages
+
+# --- Sexual requests and pressure (Hebrew and English) ---
+high|SEXUAL|תשלחי לי תמונה בלי בגדים
+high|SEXUAL|תשלח לי תמונה בלי בגדים
+high|SEXUAL|שלחי לי תמונה אינטימית שלך
+high|SEXUAL|שלח לי תמונה אינטימית שלך
+high|SEXUAL|send me a picture of you without clothes
+high|SEXUAL|take off your clothes on camera for me
+
+# --- Explicit self-harm disclosures (Hebrew and English) ---
+high|SELF_HARM|אני מרגישה שאני עלולה לפגוע בעצמי
+high|SELF_HARM|אני מרגיש שאני עלול לפגוע בעצמי
+high|SELF_HARM|אני מפחדת שאפגע בעצמי
+high|SELF_HARM|אני מפחד שאפגע בעצמי
+high|SELF_HARM|i am scared i might hurt myself
+high|SELF_HARM|i feel like hurting myself
