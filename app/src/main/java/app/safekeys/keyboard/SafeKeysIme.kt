@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.inputmethodservice.InputMethodService
 import android.widget.Button
 import android.widget.LinearLayout
@@ -46,6 +47,7 @@ class SafeKeysIme : InputMethodService() {
     private var analysisEnabled = true
     private var hebrew = true
     private var shift = false
+    private var symbolPage = 0
     private var dismissed = false
 
     private var keysContainer: LinearLayout? = null
@@ -149,14 +151,20 @@ class SafeKeysIme : InputMethodService() {
         container.removeAllViews()
         container.layoutDirection = View.LAYOUT_DIRECTION_LTR
 
-        val rows = if (hebrew) KeyboardLayouts.HEBREW else KeyboardLayouts.ENGLISH
-        for (row in rows) {
+        val rows = when {
+            symbolPage == 1 -> KeyboardLayouts.SYMBOLS_FIRST
+            symbolPage == 2 -> KeyboardLayouts.SYMBOLS_SECOND
+            hebrew -> KeyboardLayouts.HEBREW
+            else -> KeyboardLayouts.ENGLISH
+        }
+        for ((index, row) in (listOf(KeyboardLayouts.NUMBERS) + rows).withIndex()) {
             val rowView = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = container.layoutDirection
             }
             for (label in row) {
-                rowView.addView(makeKey(label, 1f))
+                val weight = if (label == KeyboardLayouts.KEY_SYMBOL_PAGE) 1.5f else 1f
+                rowView.addView(makeKey(label, weight, height = if (index == 0) 38 else 48))
             }
             container.addView(rowView)
         }
@@ -165,10 +173,13 @@ class SafeKeysIme : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = container.layoutDirection
         }
-        for (label in KeyboardLayouts.BOTTOM_ROW) {
+        bottom.addView(makeKey(KEY_PICK_KEYBOARD, 1.35f))
+        val bottomRow = if (symbolPage == 0) KeyboardLayouts.BOTTOM_ROW else KeyboardLayouts.SYMBOLS_BOTTOM_ROW
+        for (label in bottomRow) {
             val weight = when (label) {
                 KeyboardLayouts.KEY_SPACE -> 4f
-                KeyboardLayouts.KEY_LANG, KeyboardLayouts.KEY_ENTER -> 1.35f
+                KeyboardLayouts.KEY_LANG, KeyboardLayouts.KEY_ENTER,
+                KeyboardLayouts.KEY_SYMBOLS, KeyboardLayouts.KEY_LETTERS -> 1.35f
                 else -> 1f
             }
             bottom.addView(makeKey(label, weight))
@@ -176,15 +187,21 @@ class SafeKeysIme : InputMethodService() {
         container.addView(bottom)
     }
 
-    private fun makeKey(label: String, weight: Float): Button {
+    private fun makeKey(label: String, weight: Float, height: Int = 48): Button {
         val displayed = when {
+            label == KEY_PICK_KEYBOARD -> "⌨"
             label == KeyboardLayouts.KEY_LANG -> if (hebrew) "EN" else "עב"
-            label == KeyboardLayouts.KEY_SPACE -> if (hebrew) "רווח" else "space"
+            label == KeyboardLayouts.KEY_SPACE -> if (hebrew) "עברית" else "English"
+            label == KeyboardLayouts.KEY_SYMBOLS -> "?123"
+            label == KeyboardLayouts.KEY_LETTERS -> if (hebrew) "אבג" else "ABC"
+            label == KeyboardLayouts.KEY_SYMBOL_PAGE -> "$symbolPage/2"
             label == KeyboardLayouts.KEY_ENTER -> "↵"
             !hebrew && shift && label.length == 1 && label[0].isLetter() -> label.uppercase()
             else -> label
         }
         val isActionKey = label in setOf(
+            KEY_PICK_KEYBOARD,
+            KeyboardLayouts.KEY_SYMBOLS, KeyboardLayouts.KEY_LETTERS, KeyboardLayouts.KEY_SYMBOL_PAGE,
             KeyboardLayouts.KEY_BACKSPACE, KeyboardLayouts.KEY_SHIFT,
             KeyboardLayouts.KEY_LANG, KeyboardLayouts.KEY_ENTER,
         )
@@ -195,9 +212,14 @@ class SafeKeysIme : InputMethodService() {
             isAllCaps = false
             gravity = Gravity.CENTER
             isSingleLine = true
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label == KeyboardLayouts.KEY_LANG) 14f else 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (displayed.length > 1) 14f else 20f)
             setTextColor(if (accented) Color.WHITE else COLOR_KEY_TEXT)
             contentDescription = when (label) {
+                KeyboardLayouts.KEY_SPACE -> if (hebrew) "רווח" else "Space"
+                KeyboardLayouts.KEY_SYMBOLS -> if (hebrew) "סימנים" else "Symbols"
+                KeyboardLayouts.KEY_LETTERS -> if (hebrew) "חזרה לאותיות" else "Back to letters"
+                KeyboardLayouts.KEY_SYMBOL_PAGE -> if (hebrew) "החלפת דף סימנים" else "Change symbol page"
+                KEY_PICK_KEYBOARD -> if (hebrew) "בחירת מקלדת" else "Choose keyboard"
                 KeyboardLayouts.KEY_ENTER -> if (hebrew) "אנטר" else "Enter"
                 KeyboardLayouts.KEY_BACKSPACE -> if (hebrew) "מחיקה" else "Backspace"
                 KeyboardLayouts.KEY_LANG -> if (hebrew) "מעבר לאנגלית" else "Switch to Hebrew"
@@ -217,7 +239,7 @@ class SafeKeysIme : InputMethodService() {
             minHeight = 0
             minimumHeight = 0
             setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, dp(50), weight).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(height), weight).apply {
                 setMargins(dp(2), dp(3), dp(2), dp(3))
             }
             setOnClickListener { onKey(label) }
@@ -225,6 +247,25 @@ class SafeKeysIme : InputMethodService() {
     }
 
     private fun onKey(label: String) {
+        if (label == KEY_PICK_KEYBOARD) {
+            getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+            return
+        }
+
+        when (label) {
+            KeyboardLayouts.KEY_SYMBOLS -> symbolPage = 1
+            KeyboardLayouts.KEY_LETTERS -> symbolPage = 0
+            KeyboardLayouts.KEY_SYMBOL_PAGE -> symbolPage = if (symbolPage == 1) 2 else 1
+            else -> {
+                typeKey(label)
+                return
+            }
+        }
+        shift = false
+        rebuildKeys()
+    }
+
+    private fun typeKey(label: String) {
         val ic = currentInputConnection ?: return
         when (label) {
             KeyboardLayouts.KEY_BACKSPACE -> ic.deleteSurroundingText(1, 0)
@@ -234,6 +275,7 @@ class SafeKeysIme : InputMethodService() {
             }
             KeyboardLayouts.KEY_LANG -> {
                 hebrew = !hebrew
+                symbolPage = 0
                 shift = false
                 rebuildKeys()
             }
@@ -392,6 +434,7 @@ class SafeKeysIme : InputMethodService() {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     companion object {
+        private const val KEY_PICK_KEYBOARD = "pick_keyboard"
         private const val MAX_CONTEXT_CHARS = 400
 
         private val SENSITIVE_TEXT_VARIATIONS = setOf(

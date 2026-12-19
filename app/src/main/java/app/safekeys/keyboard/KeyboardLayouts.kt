@@ -1,28 +1,43 @@
 package app.safekeys.keyboard
 
-/** Key labels. Special keys use the constants below; everything else is typed text. */
 object KeyboardLayouts {
-    const val KEY_SHIFT = "⇧"
     const val KEY_BACKSPACE = "⌫"
-    const val KEY_LANG = "EN"
-    const val KEY_SPACE = "SPACE"
+    const val KEY_SHIFT = "⇧"
+    const val KEY_LANG = "LANG"
     const val KEY_ENTER = "ENTER"
+    const val KEY_SPACE = "SPACE"
+    const val KEY_SYMBOLS = "SYMBOLS"
+    const val KEY_LETTERS = "LETTERS"
+    const val KEY_SYMBOL_PAGE = "SYMBOL_PAGE"
 
-    /** Israeli standard layout, one list per visual row (read right-to-left). */
-    val HEBREW: List<List<String>> = listOf(
-        listOf("/", "'", "ק", "ר", "א", "ט", "ו", "ן", "ם", "פ"),
+    val NUMBERS = "1234567890".map(Char::toString)
+
+    // Rows are listed in visual order, from left to right, in both languages.
+    val HEBREW = listOf(
+        listOf("ק", "ר", "א", "ט", "ו", "ן", "ם", "פ"),
         listOf("ש", "ד", "ג", "כ", "ע", "י", "ח", "ל", "ך", "ף"),
         listOf("ז", "ס", "ב", "ה", "נ", "מ", "צ", "ת", "ץ", KEY_BACKSPACE),
     )
 
-    val ENGLISH: List<List<String>> = listOf(
-        listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
-        listOf(KEY_SHIFT, "z", "x", "c", "v", "b", "n", "m", KEY_BACKSPACE),
+    val ENGLISH = listOf(
+        "qwertyuiop".map(Char::toString),
+        "asdfghjkl".map(Char::toString),
+        listOf(KEY_SHIFT) + "zxcvbnm".map(Char::toString) + KEY_BACKSPACE,
     )
 
-    val BOTTOM_ROW: List<String> = listOf(KEY_LANG, ",", KEY_SPACE, ".", KEY_ENTER)
+    val SYMBOLS_FIRST = listOf(
+        listOf("+", "×", "÷", "=", "/", "_", "<", ">", "[", "]"),
+        listOf("!", "@", "#", "₪", "%", "^", "&", "*", "(", ")"),
+        listOf(KEY_SYMBOL_PAGE, "-", "'", "\"", ":", ";", ",", "?", KEY_BACKSPACE),
+    )
 
-    /** Characters that end a "word" and trigger analysis of the current sentence. */
-    val ANALYSIS_TRIGGERS: Set<String> = setOf(" ", ".", ",", "!", "?", "\n")
+    val SYMBOLS_SECOND = listOf(
+        listOf("`", "~", "\\", "|", "{", "}", "€", "£", "¥", "$"),
+        listOf("°", "•", "○", "●", "□", "■", "♠", "♡", "◇", "♣"),
+        listOf(KEY_SYMBOL_PAGE, "☆", "▪", "¤", "«", "»", "¡", "¿", KEY_BACKSPACE),
+    )
+
+    val BOTTOM_ROW = listOf(KEY_SYMBOLS, KEY_LANG, ",", KEY_SPACE, ".", KEY_ENTER)
+    val SYMBOLS_BOTTOM_ROW = listOf(KEY_LETTERS, KEY_LANG, ",", KEY_SPACE, ".", KEY_ENTER)
+    val ANALYSIS_TRIGGERS = setOf(" ", ".", "!", "?", "\n")
 }
