@@ -8,25 +8,12 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -35,17 +22,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.safekeys.detection.Category
 import app.safekeys.detection.DangerGuide
-import app.safekeys.detection.Helpline
 import app.safekeys.notifications.ConversationInfo
 import app.safekeys.notifications.ConversationRegistry
 
-/**
- * Full-screen help for HIGH severity: threats, extortion, sexual requests, self-harm.
- * Can appear over the lock screen; then the sender's name is hidden.
- * Every number button only opens the dialer. Nothing is called or sent automatically.
- */
 class DangerActivity : ComponentActivity() {
-
     private data class Request(
         val conversationId: String?,
         val categories: Set<Category>,
@@ -58,10 +38,18 @@ class DangerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
         request.value = readRequest(intent)
-
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = BACKGROUND, contentColor = Color.White) {
+            MaterialTheme(colorScheme = lightColorScheme(
+                primary = Color(0xFF642B87),
+                background = Color(0xFFFBF7FF),
+                onBackground = Color(0xFF302139),
+                primaryContainer = Color(0xFFFAE4F0),
+                onPrimaryContainer = Color(0xFF302139),
+            )) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
                     val req = request.value
                     key(req) {
                         DangerScreen(
@@ -69,8 +57,8 @@ class DangerActivity : ComponentActivity() {
                             outgoing = req.outgoing,
                             info = if (isLocked()) null else req.conversationId?.let { ConversationRegistry.get(it) },
                             onDial = ::dialFromHere,
-                            onEvidence = { id -> openAlertScreen(id) },
-                            onShare = { text -> HelpActions.shareText(this, text) },
+                            onEvidence = ::openAlertScreen,
+                            onShare = { HelpActions.shareText(this, it) },
                             onClose = { finish() },
                         )
                     }
@@ -86,12 +74,12 @@ class DangerActivity : ComponentActivity() {
     }
 
     private fun readRequest(intent: Intent?): Request {
-        val cats = intent?.getStringArrayExtra(EXTRA_CATEGORIES).orEmpty()
+        val categories = intent?.getStringArrayExtra(EXTRA_CATEGORIES).orEmpty()
             .mapNotNull { name -> Category.values().firstOrNull { it.name == name } }
             .toSet()
         return Request(
             conversationId = intent?.getStringExtra(EXTRA_CONVERSATION_ID),
-            categories = cats,
+            categories = categories,
             outgoing = intent?.getBooleanExtra(EXTRA_OUTGOING, false) == true,
         )
     }
@@ -110,11 +98,10 @@ class DangerActivity : ComponentActivity() {
 
     private fun isLocked(): Boolean = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    /** On the lock screen, ask to unlock first, then open the dialer. */
     private fun dialFromHere(number: String) {
-        val km = getSystemService(KeyguardManager::class.java)
-        if (km.isKeyguardLocked) {
-            km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard.isKeyguardLocked) {
+            keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() {
                     HelpActions.dial(this@DangerActivity, number)
                 }
@@ -136,8 +123,6 @@ class DangerActivity : ComponentActivity() {
         const val EXTRA_CONVERSATION_ID = "conversation_id"
         const val EXTRA_CATEGORIES = "categories"
         const val EXTRA_OUTGOING = "outgoing"
-
-        private val BACKGROUND = Color(0xFF14213D)
 
         fun intent(
             context: Context,
@@ -163,76 +148,68 @@ private fun DangerScreen(
     onClose: () -> Unit,
 ) {
     val content = DangerGuide.forCategories(categories, outgoing)
-    val primary = content.helplines.first()
-    val white = Color.White
-    val navy = Color(0xFF14213D)
+    val primary = content.helplines.firstOrNull()
+    var showSteps by rememberSaveable { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(content.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(content.message, style = MaterialTheme.typography.bodyLarge)
-            if (info != null && !outgoing) {
-                Text("ההודעה הגיעה מ-${info.sender} ב${info.appLabel}.", style = MaterialTheme.typography.bodyMedium)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(content.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(content.message, style = MaterialTheme.typography.bodyLarge)
+                    if (info != null && !outgoing) {
+                        Text("הודעה מ־${info.sender} ב־${info.appLabel}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
 
-            Button(
-                onClick = { onDial(primary.number) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = white, contentColor = navy),
-            ) {
-                Text("חייג ל-${primary.number} · ${primary.title}", fontWeight = FontWeight.Bold)
+            if (primary != null) {
+                Button(onClick = { onDial(primary.number) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("${primary.title} · ${primary.number}")
+                }
+                Text(primary.description, style = MaterialTheme.typography.bodySmall)
+                Text("לחיצה פותחת את החייגן", style = MaterialTheme.typography.bodySmall)
             }
-            Text(primary.description, style = MaterialTheme.typography.bodySmall)
+
+            OutlinedButton(
+                onClick = {
+                    val message = if (outgoing) {
+                        "היי, עובר עליי משהו קשה ואני צריכה לדבר עם מישהו. אפשר לדבר?"
+                    } else {
+                        BlockReportGuide.trustedAdultMessage(info?.sender ?: "מישהו", info?.appLabel ?: "הטלפון")
+                    }
+                    onShare(message)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("שתפי מבוגר שאת סומכת עליו") }
 
             for (line in content.helplines.drop(1)) {
-                HelplineButton(line, onDial)
+                OutlinedButton(onClick = { onDial(line.number) }, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        Text("${line.title} · ${line.number}", fontWeight = FontWeight.Bold)
+                        Text(line.description, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
-
-            Text("מה אפשר לעשות עכשיו", fontWeight = FontWeight.Bold)
-            content.steps.forEachIndexed { i, step -> Text("${i + 1}. $step") }
 
             if (info != null && !outgoing) {
                 OutlinedButton(onClick = { onEvidence(info.conversationId) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("שמירת ראיה, חסימה ודיווח", color = white)
+                    Text("שמירת ראיה, חסימה ודיווח")
                 }
             }
-            OutlinedButton(
-                onClick = {
-                    onShare(
-                        if (outgoing) {
-                            "היי, עובר עליי משהו קשה ואני צריך לדבר עם מישהו. אתה יכול לדבר איתי?"
-                        } else {
-                            BlockReportGuide.trustedAdultMessage(info?.sender ?: "מישהו", info?.appLabel ?: "הטלפון")
-                        },
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("לשלוח הודעה למבוגר שאני סומך עליו", color = white) }
-
-            Text(
-                "הכפתורים פותחים את החייגן עם המספר. השיחה מתחילה רק כשאתה לוחץ חיוג. " +
-                    "SafeKeys לא שולח שום דבר לאף אחד בעצמו.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
-                Text("סגור", color = white)
+            if (content.steps.isNotEmpty()) {
+                TextButton(onClick = { showSteps = !showSteps }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showSteps) "הסתירי הנחיות" else "מה עוד אפשר לעשות?")
+                }
+                if (showSteps) content.steps.forEachIndexed { index, step -> Text("${index + 1}. $step") }
             }
-        }
-    }
-}
-
-@Composable
-private fun HelplineButton(line: Helpline, onDial: (String) -> Unit) {
-    OutlinedButton(onClick = { onDial(line.number) }, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            Text("${line.title}", color = Color.White, fontWeight = FontWeight.Bold)
-            Text(line.description, color = Color.White, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("סגירה") }
         }
     }
 }

@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.CardDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -55,8 +60,20 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) { SettingsScreen() }
+            MaterialTheme(colorScheme = lightColorScheme(
+                primary = Color(0xFF642B87),
+                background = Color(0xFFFBF7FF),
+                onBackground = Color(0xFF302139),
+                surface = Color.White,
+                surfaceContainerHighest = Color.White,
+                surfaceVariant = Color.White,
+                primaryContainer = Color(0xFFF0E5FC),
+                onPrimaryContainer = Color(0xFF302139),
+            )) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) { SettingsScreen() }
             }
         }
     }
@@ -214,8 +231,8 @@ private fun DictionarySection(context: Context) {
         Text(if (count < 0) "טוען…" else "$count מילים וביטויים במילון, בנוסף לדפוסים מובנים.")
         Text(
             "אפשר להוסיף מילים בלי לבנות את האפליקציה מחדש: קובץ ${ClassifierProvider.EXTRA_FILE_NAME} " +
-                "בתיקייה:\n${ClassifierProvider.extraFile(context)?.absolutePath ?: "(לא זמין)"}\n" +
-                "באותו פורמט של המילון הראשי (רמה|קטגוריה|מילה).",
+                    "בתיקייה:\n${ClassifierProvider.extraFile(context)?.absolutePath ?: "(לא זמין)"}\n" +
+                    "באותו פורמט של המילון הראשי (רמה|קטגוריה|מילה).",
             style = MaterialTheme.typography.bodySmall,
         )
         OutlinedButton(onClick = {
@@ -230,10 +247,28 @@ private fun DictionarySection(context: Context) {
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            content()
+    val expanded = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { expanded.value = !expanded.value }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+            Text(
+                if (expanded.value) "סגירה" else "פתיחה",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+        if (expanded.value) {
+            Column(
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { content() }
         }
     }
 }

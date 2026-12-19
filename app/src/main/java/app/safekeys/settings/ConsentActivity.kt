@@ -3,41 +3,36 @@ package app.safekeys.settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.safekeys.data.AppState
 import app.safekeys.data.MonitoringRules
 
-/**
- * First-run consent: what is read, what is stored, what never leaves the device.
- * Until it is accepted, no layer analyses anything (see MonitoringRules.hasConsent).
- */
 class ConsentActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val alreadyAccepted = MonitoringRules.hasConsent(AppState.settings.value)
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(colorScheme = lightColorScheme(
+                primary = Color(0xFF642B87),
+                background = Color(0xFFFBF7FF),
+                onBackground = Color(0xFF302139),
+                primaryContainer = Color(0xFFF0E5FC),
+                onPrimaryContainer = Color(0xFF302139),
+            )) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
                     ConsentScreen(
                         alreadyAccepted = alreadyAccepted,
                         onAccept = {
@@ -56,62 +51,68 @@ class ConsentActivity : ComponentActivity() {
     }
 }
 
+private data class PrivacyPage(val title: String, val paragraphs: List<String>)
+
+private val privacyPages = listOf(
+    PrivacyPage("מה SafeKeys בודקת", listOf(
+        "SafeKeys בודקת טקסט שהקלדת במקלדת שלה כדי להציע ניסוח לפני שליחה.",
+        "אם תאפשרי גישה, היא תבדוק גם הודעות מתוך התראות ומתוך השיחה הפתוחה, רק באפליקציות שתבחרי: וואטסאפ, טלגרם, אינסטגרם או SMS.",
+        "הבדיקה לא כוללת סיסמאות או שדות מספר וטלפון. מעקב אחר שיחה פתוחה לא קורא את שדה ההקלדה.",
+    )),
+    PrivacyPage("מה נשאר בטלפון", listOf(
+        "הבדיקה מתבצעת בטלפון. לאפליקציה אין הרשאת אינטרנט וגיבוי לענן כבוי.",
+        "נשמרות ההגדרות שלך ושיחות שהשתקת נשמרות כקוד חד־כיווני. טקסט של הודעות, שמות ומספרי טלפון לא נשמרים.",
+        "ספירת ההתראות לפי יום ורמת חומרה נמחקת אחרי 90 יום.",
+    )),
+    PrivacyPage("השליטה בידיים שלך", listOf(
+        "את בוחרת אם להשתמש בהצעת ניסוח, לשלוח הודעה או לחייג למספר עזרה. SafeKeys יכולה להציג הצעה או התראה, כולל מסך עזרה במצבי סכנה.",
+        "אפשר להשהות את הבדיקה במצב Incognito ולשנות את הבחירות שלך בהגדרות.",
+    )),
+)
+
 @Composable
 private fun ConsentScreen(alreadyAccepted: Boolean, onAccept: () -> Unit, onDecline: () -> Unit) {
+    var pageIndex by rememberSaveable { mutableIntStateOf(0) }
+    val page = privacyPages[pageIndex]
+    val lastPage = pageIndex == privacyPages.lastIndex
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("לפני שמתחילים", style = MaterialTheme.typography.headlineMedium)
-            Text("SafeKeys נועד לעזור לך מול פגיעות ברשת. כך הוא עובד, בלי אותיות קטנות:")
-
-            Block(
-                "מה SafeKeys קורא",
-                "• מה שאתה מקליד במקלדת SafeKeys, כדי להציע ניסוח רך יותר לפני שליחה.\n" +
-                    "• התראות והשיחה הפתוחה, רק באפליקציות שתבחר: וואטסאפ, טלגרם, אינסטגרם ו-SMS.\n" +
-                    "• לא נקראים: סיסמאות, שדות מספרים וטלפון, שדה ההקלדה בצ'אט, ואף אפליקציה אחרת (כמו בנק או תשלומים).",
-            )
-            Block(
-                "מה נשמר בטלפון",
-                "• ההגדרות שלך.\n" +
-                    "• שיחות שהשתקת, כקוד חד-כיווני (hash), בלי שמות.\n" +
-                    "• סטטיסטיקה אנונימית: כמה התראות היו בכל יום ובאיזו רמה. נמחקת אוטומטית אחרי 90 יום.\n" +
-                    "• לא נשמר טקסט של הודעות, לא שמות ולא מספרי טלפון.",
-            )
-            Block(
-                "מה יוצא מהטלפון",
-                "כלום. לאפליקציה אין הרשאת אינטרנט, וכל הניתוח מתבצע על הטלפון עצמו. " +
-                    "גם גיבוי לענן כבוי.",
-            )
-            Block(
-                "ההחלטה שלך",
-                "SafeKeys לא חוסם, לא שולח הודעות ולא מתקשר לאף אחד. הוא רק מציע. " +
-                    "במצבי סכנה הוא מציג מסך עם מספרי עזרה, וגם אז אתה מחליט אם לחייג. " +
-                    "אפשר להשהות את הניטור במצב Incognito, לשנות הכול בהגדרות, או למחוק את האפליקציה בכל רגע.",
-            )
-
-            Button(onClick = onAccept, modifier = Modifier.fillMaxWidth()) {
-                Text(if (alreadyAccepted) "הבנתי" else "הבנתי, אפשר להתחיל")
+            Text("פרטיות", style = MaterialTheme.typography.headlineLarge)
+            Text("שלב ${pageIndex + 1} מתוך ${privacyPages.size}", color = MaterialTheme.colorScheme.primary)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(page.title, style = MaterialTheme.typography.titleLarge)
+                    page.paragraphs.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (pageIndex > 0) {
+                    OutlinedButton(onClick = { pageIndex-- }) { Text("חזרה") }
+                }
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        when {
+                            !lastPage -> pageIndex++
+                            alreadyAccepted -> onDecline()
+                            else -> onAccept()
+                        }
+                    },
+                ) {
+                    Text(if (!lastPage) "המשך" else if (alreadyAccepted) "סיום" else "אני מסכימה")
+                }
             }
             if (!alreadyAccepted) {
                 TextButton(onClick = onDecline, modifier = Modifier.fillMaxWidth()) {
                     Text("לא עכשיו")
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun Block(title: String, body: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            Text(body)
         }
     }
 }

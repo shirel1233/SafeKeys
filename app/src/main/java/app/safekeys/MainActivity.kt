@@ -1,6 +1,9 @@
 package app.safekeys
 
 import android.Manifest
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -31,9 +34,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,9 +122,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
+private fun SetupScreen(tick: Int) {
     val context = LocalContext.current
     val keyboardOn = isKeyboardEnabled(context)
+    val keyboardSelected = observeKeyboardSelection(context, tick)
     val listenerOn = isListenerEnabled(context)
     val accessibilityOn = isAccessibilityEnabled(context)
     val fullScreenOn = AlertNotifier.canUseFullScreenIntent(context)
@@ -129,8 +138,14 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
 
     val settings by AppState.settings.collectAsState()
 
-    val completedSteps = listOf(keyboardOn, notificationsOn, listenerOn, accessibilityOn, fullScreenOn)
-        .count { it }
+    val hasConsent = MonitoringRules.hasConsent(settings)
+    val requiredSteps = listOf(keyboardSelected, notificationsOn, listenerOn, accessibilityOn)
+    val nextStep = requiredSteps.indexOfFirst { !it } + 1
+    var setupPage by rememberSaveable { mutableIntStateOf(nextStep) }
+    val page = if (setupPage == 0) nextStep else setupPage
+    val showHome = hasConsent && page == 0
+    val inSetup = hasConsent && page in 1..requiredSteps.size
+    var showDetails by rememberSaveable { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
@@ -162,14 +177,22 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        if (keyboardOn) "המקלדת מופעלת במכשיר" else "בואי נפעיל את המקלדת",
+                        when {
+                            showHome -> "ההגדרה הושלמה"
+                            !hasConsent -> "נתחיל בפרטיות"
+                            else -> "בואי נגדיר את SafeKeys"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text("$completedSteps מתוך 5 שלבי הגדרה הושלמו")
+                    if (showHome) {
+                        Text("כשתקלידי עם SafeKeys, תוכלי לקבל הצעת ניסוח לפני השליחה.")
+                    } else if (inSetup) {
+                        Text("שלב $page מתוך ${requiredSteps.size}")
+                    }
                 }
             }
-            if (!MonitoringRules.hasConsent(settings)) {
+            if (!hasConsent) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("הניטור כבוי עד שתאשר את מסך הפרטיות.", fontWeight = FontWeight.Bold)
@@ -179,36 +202,42 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
                     }
                 }
             }
-            IncognitoCard()
-            OutlinedButton(
-                onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("הגדרות: רגישות, אפליקציות, סטטיסטיקה ומילון") }
-            Text(
-                "כל הניתוח מתבצע על המכשיר. לאפליקציה אין הרשאת אינטרנט, " +
-                        "תוכן ההודעות לא נשמר, ובשדות סיסמה, מספרים וטלפון לא מתבצע ניתוח.",
-            )
-
-            Text(
-                "שלבי ההגדרה",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Step(
-                title = "1. מקלדת SafeKeys",
-                done = keyboardOn,
-                explanation = "מזהה ניסוחים פוגעניים לפני שאתה שולח ומציעה ניסוח רך יותר. לא חוסמת שליחה.",
-            ) {
-                Button(onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }) {
-                    Text("פתח הגדרות מקלדת")
+            if (showHome) {
+                IncognitoCard()
+                OutlinedButton(
+                    onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("הגדרות") }
+            }
+            if (showHome) {
+                OutlinedButton(
+                    onClick = { showDetails = !showDetails },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (showDetails) "הסתירי אפשרויות נוספות" else "אפשרויות נוספות")
                 }
-                OutlinedButton(onClick = {
-                    context.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
-                }) { Text("בחר מקלדת") }
             }
 
             Step(
-                title = "2. הרשאה להציג התראות",
+                visible = inSetup && page == 1,
+                title = "בחרי את המקלדת שלך",
+                done = keyboardSelected,
+                explanation = "כדי לקבל הצעות ניסוח בזמן ההקלדה, הפעילי את SafeKeys ובחרי בה כמקלדת שלך.",
+            ) {
+                if (!keyboardOn) {
+                    Button(onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }) {
+                        Text("הפעילי את SafeKeys")
+                    }
+                } else {
+                    Button(onClick = {
+                        context.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+                    }) { Text("בחרי את SafeKeys כמקלדת") }
+                }
+            }
+
+            Step(
+                visible = inSetup && page == 2,
+                title = "קבלי התראות מ־SafeKeys",
                 done = notificationsOn,
                 explanation = "כדי ש-SafeKeys יוכל להתריע כשמגיעה הודעה פוגענית.",
             ) {
@@ -222,7 +251,8 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
             }
 
             Step(
-                title = "3. גישה להתראות (הודעות נכנסות)",
+                visible = inSetup && page == 3,
+                title = "בדיקת הודעות שנכנסות",
                 done = listenerOn,
                 explanation = "SafeKeys קורא רק התראות של וואטסאפ, טלגרם, אינסטגרם ו-SMS, " +
                         "בודק את ההודעה האחרונה על המכשיר ולא שומר אותה.",
@@ -231,7 +261,8 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
             }
 
             Step(
-                title = "4. שירות נגישות (השיחה הפתוחה)",
+                visible = inSetup && page == 4,
+                title = "בדיקה כשהשיחה פתוחה",
                 done = accessibilityOn,
                 explanation = "מזהה הודעות פוגעניות שמגיעות כשהשיחה פתוחה ומציג התראה קטנה מעל השיחה. " +
                         "קורא רק את 4 אפליקציות הצ'אט, לא את שדה ההקלדה ולא סיסמאות, ולא שומר טקסט.",
@@ -246,7 +277,8 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
             }
 
             Step(
-                title = "5. מסך עזרה במצבי סכנה",
+                visible = showHome && showDetails,
+                title = "מסך עזרה במצבי סכנה (אופציונלי)",
                 done = fullScreenOn,
                 explanation = "באיום, סחיטה, בקשה מינית או פגיעה עצמית יופיע מסך עזרה מלא עם 105, 100 וער\"ן 1201, " +
                         "גם כשהמסך נעול. הכפתורים רק פותחים את החייגן.",
@@ -256,26 +288,51 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
                 }
             }
 
-            if (!listenerOn || !accessibilityOn) {
-                RestrictedSettingsHelp(context)
+            if (inSetup) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (page > 1) {
+                        OutlinedButton(onClick = { setupPage = page - 1 }) { Text("חזרה") }
+                    }
+                    Button(
+                        onClick = {
+                            setupPage = if (page < requiredSteps.size) page + 1 else nextStep
+                        },
+                        enabled = requiredSteps[page - 1],
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(if (page == requiredSteps.size && nextStep == 0) "למסך הבית" else "המשך")
+                    }
+                }
+                if ((page == 3 && !listenerOn) || (page == 4 && !accessibilityOn)) {
+                    var showHelp by rememberSaveable(page) { mutableStateOf(false) }
+                    OutlinedButton(onClick = { showHelp = !showHelp }) {
+                        Text(if (showHelp) "הסתירי עזרה" else "המתג אפור? לחצי לעזרה")
+                    }
+                    if (showHelp) RestrictedSettingsHelp(context)
+                }
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("בדיקה", fontWeight = FontWeight.Bold)
-                    Text("מציג התראת דוגמה כדי לראות איך זה נראה. לא נשלח שום דבר.")
-                    OutlinedButton(onClick = { showTestAlert(context) }, enabled = notificationsOn) {
-                        Text("הצג התראת בדיקה")
-                    }
-                    OutlinedButton(onClick = {
-                        context.startActivity(DangerActivity.intent(context, setOf(Category.THREAT)))
-                    }) {
-                        Text("הצג מסך עזרה לדוגמה")
-                    }
-                    if (muted > 0) {
-                        Text("$muted שיחות מושתקות")
-                        OutlinedButton(onClick = { MutedConversations.clearAll(context) }) {
-                            Text("בטל את כל ההשתקות")
+            if (showHome && showDetails) {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("בדיקה", fontWeight = FontWeight.Bold)
+                        Text("מציג התראת דוגמה כדי לראות איך זה נראה. לא נשלח שום דבר.")
+                        OutlinedButton(onClick = { showTestAlert(context) }, enabled = notificationsOn) {
+                            Text("הצג התראת בדיקה")
+                        }
+                        OutlinedButton(onClick = {
+                            context.startActivity(DangerActivity.intent(context, setOf(Category.THREAT)))
+                        }) {
+                            Text("הצג מסך עזרה לדוגמה")
+                        }
+                        if (muted > 0) {
+                            Text("$muted שיחות מושתקות")
+                            OutlinedButton(onClick = { MutedConversations.clearAll(context) }) {
+                                Text("בטל את כל ההשתקות")
+                            }
                         }
                     }
                 }
@@ -286,11 +343,14 @@ private fun SetupScreen(@Suppress("UNUSED_PARAMETER") tick: Int) {
 
 @Composable
 private fun Step(
+    visible: Boolean,
     title: String,
     done: Boolean,
     explanation: String,
     actions: @Composable () -> Unit,
 ) {
+    if (!visible) return
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -353,6 +413,31 @@ private fun RestrictedSettingsHelp(context: Context) {
             }) { Text("פתח את פרטי האפליקציה") }
         }
     }
+}
+
+@Composable
+private fun observeKeyboardSelection(context: Context, resumeTick: Int): Boolean {
+    fun isSelected(): Boolean {
+        val id = Settings.Secure.getString(
+            context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD,
+        ) ?: return false
+        return ComponentName.unflattenFromString(id)?.packageName == context.packageName
+    }
+
+    var selected by remember(context, resumeTick) { mutableStateOf(isSelected()) }
+    DisposableEffect(context, resumeTick) {
+        val resolver = context.contentResolver
+        val uri = Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD)
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                selected = isSelected()
+            }
+        }
+        resolver.registerContentObserver(uri, false, observer)
+        selected = isSelected()
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    return selected
 }
 
 private fun isKeyboardEnabled(context: Context): Boolean =
