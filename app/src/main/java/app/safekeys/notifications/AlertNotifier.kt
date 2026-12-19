@@ -13,53 +13,44 @@ import androidx.core.content.ContextCompat
 import app.safekeys.R
 import app.safekeys.alerts.AlertActivity
 import app.safekeys.alerts.DangerActivity
-import app.safekeys.detection.Detection
-import app.safekeys.detection.IncomingAdvisor
+import app.safekeys.detection.Category
 import app.safekeys.detection.Severity
 
-/**
- * Builds the SafeKeys alert for a conversation.
- *  - LOW  -> quiet channel (no sound, no heads-up)
- *  - MEDIUM / HIGH -> alert channel (heads-up)
- * One notification per conversation; new messages update it with a count.
- * The lock screen shows a generic version without the sender's name.
- */
+/** Builds one SafeKeys notification per conversation. */
 object AlertNotifier {
     const val CHANNEL_QUIET = "safekeys_quiet"
     const val CHANNEL_ALERT = "safekeys_alerts"
 
     fun ensureChannels(context: Context) {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
             NotificationChannel(CHANNEL_QUIET, "התראות שקטות", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "הודעות עם עלבון או קללה"
             },
         )
-        nm.createNotificationChannel(
+        manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ALERT, "התראות חשובות", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "בריונות חוזרת, איומים, סחיטה ומצבי סכנה"
             },
         )
     }
 
-    /**
-     * @param fullScreen urgent HIGH alert: open the help screen as a full-screen intent
-     *   (full screen when the phone is locked / screen off, heads-up while it is in use).
-     */
-    fun show(context: Context, info: ConversationInfo, loud: Boolean, fullScreen: Boolean = false) {
+    fun show(
+        context: Context,
+        info: ConversationInfo,
+        loud: Boolean,
+        fullScreen: Boolean = false,
+        latestCategories: Set<Category> = info.categories,
+    ) {
         if (!canPost(context)) return
         ensureChannels(context)
 
-        val advice = IncomingAdvisor.forDetection(
-            Detection(info.severity, 1f, info.categories, emptyList()),
-        )
-        val title = titleFor(info)
+        val headline = headlineFor(latestCategories)
         val body = if (info.count > 1) {
-            "${advice.headline}\n(${info.count} הודעות כאלה בשיחה הזו)"
+            "$headline\n(${info.count} הודעות שסומנו בשיחה הזו)"
         } else {
-            advice.headline
+            headline
         }
-
         val channel = if (info.severity == Severity.LOW) CHANNEL_QUIET else CHANNEL_ALERT
         val id = ConversationIds.notificationId(info.conversationId)
 
@@ -71,8 +62,8 @@ object AlertNotifier {
 
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_shield)
-            .setContentTitle(title)
-            .setContentText(advice.headline)
+            .setContentTitle(titleFor(info))
+            .setContentText(headline)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(
                 if (info.severity == Severity.LOW) NotificationCompat.PRIORITY_LOW
@@ -82,7 +73,6 @@ object AlertNotifier {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .setOnlyAlertOnce(!loud)
-            // setOnlyAlertOnce only affects updates; setSilent also keeps a first post quiet.
             .setSilent(!loud)
             .setAutoCancel(true)
             .setNumber(info.count)
@@ -99,20 +89,40 @@ object AlertNotifier {
                 builder.setFullScreenIntent(help, true)
             }
         } else {
-            builder.addAction(0, "אל תציג לשיחה הזו", muteIntent(context, info.conversationId, id))
+            builder.addAction(0, "השתקת התראות לשיחה", muteIntent(context, info.conversationId, id))
         }
 
         try {
             NotificationManagerCompat.from(context).notify(id, builder.build())
-        } catch (e: SecurityException) {
-            // Notification permission was revoked between the check and the call.
+        } catch (_: SecurityException) {
+            // The notification permission may have changed since canPost().
         }
     }
 
-    /** Short alert title, shared by the notification and the chat overlay. */
+    // Use one headline when the classifier returns several categories.
+    private fun headlineFor(categories: Set<Category>): String = when {
+        Category.SELF_HARM in categories ->
+            "ההודעה עשויה להעיד על מצוקה. את יכולה לשתף מבוגר שאת סומכת עליו."
+        Category.EXTORTION in categories ->
+            "ייתכן שההודעה כוללת ניסיון לסחוט אותך. את יכולה לעצור ולפנות לעזרה."
+        Category.THREAT in categories ->
+            "ייתכן שההודעה כוללת איום. את יכולה לפנות לעזרה."
+        Category.SEXUAL in categories ->
+            "ייתכן שההודעה כוללת פנייה מינית לא מתאימה. את יכולה לבחור שלא לענות."
+        Category.HUMILIATION in categories ->
+            "קיבלת הודעה שעלולה להרגיש משפילה. את יכולה לקחת רגע לפני שאת מגיבה."
+        Category.PRESSURE in categories ->
+            "נראה שמפעילים עלייך לחץ. את יכולה להחליט אם ומתי לענות."
+        Category.INSULT in categories ->
+            "קיבלת הודעה שעלולה לפגוע. מגיע לך שידברו אלייך בכבוד."
+        else ->
+            "קיבלת הודעה שכדאי לבדוק. את יכולה לבחור איך להגיב."
+    }
+
+    /** Shared by the notification and the chat overlay. */
     fun titleFor(info: ConversationInfo): String = when (info.severity) {
         Severity.HIGH -> "הודעה מדאיגה מ-${info.sender}"
-        Severity.MEDIUM -> "${info.sender} פוגע בך ב${info.appLabel}"
+        Severity.MEDIUM -> "הודעה שעלולה לפגוע מ-${info.sender} ב-${info.appLabel}"
         else -> "הודעה לא נעימה מ-${info.sender}"
     }
 
@@ -124,7 +134,7 @@ object AlertNotifier {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
+                    PackageManager.PERMISSION_GRANTED
         }
         return true
     }
@@ -140,7 +150,6 @@ object AlertNotifier {
         )
     }
 
-    /** Android 14+ lets the user turn full-screen alerts off per app. */
     fun canUseFullScreenIntent(context: Context): Boolean =
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
