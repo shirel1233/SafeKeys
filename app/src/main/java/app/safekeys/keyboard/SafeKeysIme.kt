@@ -1,7 +1,14 @@
 package app.safekeys.keyboard
 
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -59,8 +66,11 @@ class SafeKeysIme : InputMethodService() {
 
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(COLOR_STRIP)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = roundedBackground(COLOR_STRIP, 18)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { setMargins(dp(8), dp(6), dp(8), 0) }
+            setPadding(dp(10), dp(4), dp(10), dp(10))
             visibility = View.GONE
         }
 
@@ -70,15 +80,20 @@ class SafeKeysIme : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val warning = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(COLOR_KEY_TEXT)
+            textDirection = View.TEXT_DIRECTION_RTL
+            setTypeface(typeface, Typeface.BOLD)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val close = TextView(this).apply {
             text = "✕"
-            setTextColor(Color.WHITE)
+            contentDescription = "סגירת הצעות"
+            gravity = Gravity.CENTER
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
+            setTextColor(COLOR_ACCENT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setPadding(dp(12), dp(4), dp(4), dp(4))
             setOnClickListener {
                 dismissed = true
                 hideWarning()
@@ -99,7 +114,7 @@ class SafeKeysIme : InputMethodService() {
 
         val keys = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(4), dp(2), dp(4))
+            setPadding(dp(5), dp(6), dp(5), dp(8))
         }
         root.addView(keys)
 
@@ -132,7 +147,7 @@ class SafeKeysIme : InputMethodService() {
     private fun rebuildKeys() {
         val container = keysContainer ?: return
         container.removeAllViews()
-        container.layoutDirection = if (hebrew) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        container.layoutDirection = View.LAYOUT_DIRECTION_LTR
 
         val rows = if (hebrew) KeyboardLayouts.HEBREW else KeyboardLayouts.ENGLISH
         for (row in rows) {
@@ -151,7 +166,11 @@ class SafeKeysIme : InputMethodService() {
             layoutDirection = container.layoutDirection
         }
         for (label in KeyboardLayouts.BOTTOM_ROW) {
-            val weight = if (label == KeyboardLayouts.KEY_SPACE) 4f else 1f
+            val weight = when (label) {
+                KeyboardLayouts.KEY_SPACE -> 4f
+                KeyboardLayouts.KEY_LANG, KeyboardLayouts.KEY_ENTER -> 1.35f
+                else -> 1f
+            }
             bottom.addView(makeKey(label, weight))
         }
         container.addView(bottom)
@@ -161,21 +180,44 @@ class SafeKeysIme : InputMethodService() {
         val displayed = when {
             label == KeyboardLayouts.KEY_LANG -> if (hebrew) "EN" else "עב"
             label == KeyboardLayouts.KEY_SPACE -> if (hebrew) "רווח" else "space"
+            label == KeyboardLayouts.KEY_ENTER -> "↵"
             !hebrew && shift && label.length == 1 && label[0].isLetter() -> label.uppercase()
             else -> label
         }
+        val isActionKey = label in setOf(
+            KeyboardLayouts.KEY_BACKSPACE, KeyboardLayouts.KEY_SHIFT,
+            KeyboardLayouts.KEY_LANG, KeyboardLayouts.KEY_ENTER,
+        )
+        val accented = label == KeyboardLayouts.KEY_ENTER ||
+                (label == KeyboardLayouts.KEY_SHIFT && shift)
         return Button(this).apply {
             text = displayed
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            setTextColor(COLOR_KEY_TEXT)
-            setBackgroundColor(
-                if (label == KeyboardLayouts.KEY_SHIFT && shift) COLOR_KEY_ACTIVE else COLOR_KEY,
-            )
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label == KeyboardLayouts.KEY_LANG) 14f else 20f)
+            setTextColor(if (accented) Color.WHITE else COLOR_KEY_TEXT)
+            contentDescription = when (label) {
+                KeyboardLayouts.KEY_ENTER -> if (hebrew) "אנטר" else "Enter"
+                KeyboardLayouts.KEY_BACKSPACE -> if (hebrew) "מחיקה" else "Backspace"
+                KeyboardLayouts.KEY_LANG -> if (hebrew) "מעבר לאנגלית" else "Switch to Hebrew"
+                KeyboardLayouts.KEY_SHIFT -> "Shift"
+                else -> null
+            }
+            val fill = when {
+                accented -> COLOR_ACCENT
+                isActionKey -> COLOR_KEY_ACTION
+                else -> COLOR_KEY
+            }
+            backgroundTintList = null
+            background = roundedBackground(fill, 11)
+            stateListAnimator = null
+            minWidth = 0
+            minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
             setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), weight).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(50), weight).apply {
                 setMargins(dp(2), dp(3), dp(2), dp(3))
             }
             setOnClickListener { onKey(label) }
@@ -260,7 +302,9 @@ class SafeKeysIme : InputMethodService() {
         message.text = when {
             selfHarm -> "נראה שאתה עובר רגע קשה. אתה לא לבד, ואפשר לדבר עם מישהו עכשיו."
             Category.SEXUAL in detection.categories -> "בטוח שאתה רוצה לשלוח? הודעה כזו עלולה לפגוע במישהו."
-            else -> "בטוח שאתה רוצה לשלוח?"
+            else -> SpannableString("✦ רוצה לנסח אחרת?").apply {
+                setSpan(ForegroundColorSpan(COLOR_ACCENT), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
 
         chips.removeAllViews()
@@ -282,10 +326,11 @@ class SafeKeysIme : InputMethodService() {
 
     private fun chip(label: String, color: Int, onClick: () -> Unit) = TextView(this).apply {
         text = label
-        setTextColor(Color.WHITE)
+        setTextColor(if (color == COLOR_HELP) Color.WHITE else COLOR_KEY_TEXT)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        minimumHeight = dp(48)
         gravity = Gravity.CENTER
-        setBackgroundColor(color)
+        background = roundedBackground(color, 12)
         setPadding(dp(8), dp(6), dp(8), dp(6))
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             setMargins(dp(3), 0, dp(3), 0)
@@ -335,6 +380,14 @@ class SafeKeysIme : InputMethodService() {
         return false
     }
 
+    private fun roundedBackground(color: Int, radius: Int): RippleDrawable {
+        val fill = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+        return RippleDrawable(ColorStateList.valueOf(COLOR_PRESS), fill, null)
+    }
+
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
@@ -350,12 +403,14 @@ class SafeKeysIme : InputMethodService() {
             InputType.TYPE_TEXT_VARIATION_URI,
         )
 
-        private val COLOR_BG = Color.parseColor("#1E1E22")
-        private val COLOR_STRIP = Color.parseColor("#3B2E1F")
-        private val COLOR_KEY = Color.parseColor("#33333B")
-        private val COLOR_KEY_ACTIVE = Color.parseColor("#5A5A66")
-        private val COLOR_KEY_TEXT = Color.WHITE
-        private val COLOR_CHIP = Color.parseColor("#4E6E58")
-        private val COLOR_HELP = Color.parseColor("#2F4A7A")
+        private val COLOR_BG = Color.parseColor("#FAEDF2")
+        private val COLOR_STRIP = Color.parseColor("#FAEDF2")
+        private val COLOR_KEY = Color.parseColor("#FFFCF8")
+        private val COLOR_KEY_ACTION = Color.parseColor("#F9E5EE")
+        private val COLOR_KEY_TEXT = Color.parseColor("#52132F")
+        private val COLOR_ACCENT = Color.parseColor("#AD4671")
+        private val COLOR_CHIP = Color.parseColor("#FFF9F8")
+        private val COLOR_HELP = COLOR_ACCENT
+        private val COLOR_PRESS = Color.parseColor("#33AD4671")
     }
 }
