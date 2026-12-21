@@ -137,7 +137,7 @@ private fun SettingsScreen() {
         Section("שליחה לשרת לניתוח", if (s.serverAnalysisEnabled) "פעיל" else "כבוי") {
             SwitchRow(
                 "לשלוח הודעות נכנסות לניתוח בשרת",
-                "רק הודעות נכנסות, אחרי הסרת פרטים מזהים. הטקסט לא נשמר בדיסק. אפשר לכבות בכל זמן.",
+                PrivacyTexts.SETTINGS_SWITCH,
                 s.serverAnalysisEnabled,
             ) { v ->
                 if (v) {
@@ -155,7 +155,7 @@ private fun SettingsScreen() {
         }
 
         Section("פרטיות", "מה נשמר ומה לא") {
-            Text("הבדיקה הבסיסית נעשית במכשיר. הטקסט של ההודעות לא נשמר במכשיר בתוך SafeKeys. ההרשאה לאינטרנט משמשת רק לשליחה לשרת הניתוח, ובלי הפעלת השליחה לא נשלח כלום.")
+            Text(PrivacyTexts.SETTINGS_PRIVACY)
             OutlinedButton(onClick = {
                 context.startActivity(Intent(context, ConsentActivity::class.java))
             }) { Text("מה SafeKeys קוראת ושומרת") }
