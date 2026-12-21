@@ -30,6 +30,9 @@ object AppState {
     private val _mutedCount = MutableStateFlow(0)
     val mutedCount: StateFlow<Int> = _mutedCount
 
+    private val _trustedAdults = MutableStateFlow<List<TrustedAdult>>(emptyList())
+    val trustedAdults: StateFlow<List<TrustedAdult>> = _trustedAdults
+
     @Volatile
     private var initialized = false
 
@@ -38,11 +41,18 @@ object AppState {
     fun init(context: Context) {
         if (initialized) return
         val app = context.applicationContext
-        val db = Room.databaseBuilder(app, SafeKeysDatabase::class.java, DB_NAME).build()
+        val db = Room.databaseBuilder(app, SafeKeysDatabase::class.java, DB_NAME)
+            .addMigrations(SafeKeysDatabase.MIGRATION_1_2)
+            .build()
         dao = db.dao()
 
         io.submit {
-            _settings.value = dao.settings() ?: AppSettings().also { dao.saveSettings(it) }
+            val stored = dao.settings() ?: AppSettings()
+            // Older versions had a free slider; keep the stored value equal to the level shown in settings.
+            val current = stored.copy(threshold = SensitivityLevel.of(stored.threshold).threshold)
+            dao.saveSettings(current)
+            _settings.value = current
+            _trustedAdults.value = dao.trustedAdults()
             migrateLegacyMutes(app)
             muted.addAll(dao.mutedIds())
             _mutedCount.value = muted.size
@@ -72,6 +82,25 @@ object AppState {
         muted.clear()
         _mutedCount.value = 0
         io.execute { dao.clearMuted() }
+    }
+
+    // ---------- trusted adults ----------
+
+    /** Returns false when the list is full. A number that is already saved only gets the new name. */
+    fun saveTrustedAdult(adult: TrustedAdult): Boolean {
+        val current = _trustedAdults.value
+        val existing = current.firstOrNull { it.phone == adult.phone }
+        if (existing == null && current.size >= TrustedAdult.MAX) return false
+        val saved = if (existing != null) adult.copy(addedAt = existing.addedAt) else adult
+        _trustedAdults.value =
+            if (existing != null) current.map { if (it.phone == saved.phone) saved else it } else current + saved
+        io.execute { dao.saveTrustedAdult(saved) }
+        return true
+    }
+
+    fun removeTrustedAdult(phone: String) {
+        _trustedAdults.value = _trustedAdults.value.filter { it.phone != phone }
+        io.execute { dao.removeTrustedAdult(phone) }
     }
 
     // ---------- anonymous statistics ----------

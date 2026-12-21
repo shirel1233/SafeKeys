@@ -50,13 +50,13 @@ object Incognito {
     }
 
     fun untilText(until: Long): String =
-        if (until == Long.MAX_VALUE) "עד שתכבה" else "עד " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(until))
+        if (until == Long.MAX_VALUE) "עד שתכבי" else "עד " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(until))
 
     private fun showNotification(context: Context, until: Long, durationMs: Long?) {
         if (!AlertNotifier.canPost(context)) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "מצב Incognito", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, "מצב פרטי", NotificationManager.IMPORTANCE_LOW),
         )
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java),
@@ -68,12 +68,13 @@ object Incognito {
         )
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_incognito)
-            .setContentTitle("SafeKeys במצב Incognito")
-            .setContentText("הניטור מושהה ${untilText(until)}")
+            .setColor(AlertNotifier.BRAND_COLOR)
+            .setContentTitle("SafeKeys במצב פרטי")
+            .setContentText("הבדיקה מושהית ${untilText(until)}")
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
-            .addAction(0, "חזור לניטור", stop)
+            .addAction(0, "להפעיל שוב", stop)
         if (durationMs != null) builder.setTimeoutAfter(durationMs)
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())

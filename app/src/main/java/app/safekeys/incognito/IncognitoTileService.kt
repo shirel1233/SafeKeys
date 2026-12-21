@@ -9,7 +9,7 @@ import app.safekeys.data.AppState
 
 /**
  * Quick Settings tile: one tap pauses monitoring for an hour, another tap resumes it.
- * Add it from the Quick Settings edit screen ("SafeKeys Incognito").
+ * Add it from the Quick Settings edit screen ("SafeKeys: מצב פרטי").
  */
 class IncognitoTileService : TileService() {
 
@@ -29,7 +29,7 @@ class IncognitoTileService : TileService() {
         val on = Incognito.isOn()
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.icon = Icon.createWithResource(this, R.drawable.ic_incognito)
-        tile.label = "Incognito"
+        tile.label = "מצב פרטי"
         if (Build.VERSION.SDK_INT >= 29) {
             tile.subtitle = if (on) Incognito.untilText(AppState.settings.value.incognitoUntil) else "כבוי"
         }

@@ -7,24 +7,33 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.setValue
+import app.safekeys.data.AppState
 import app.safekeys.detection.Category
+import app.safekeys.detection.DangerContent
 import app.safekeys.detection.DangerGuide
+import app.safekeys.detection.Helpline
 import app.safekeys.notifications.ConversationInfo
 import app.safekeys.notifications.ConversationRegistry
+import app.safekeys.ui.BigButton
+import app.safekeys.ui.HeroCard
+import app.safekeys.ui.InfoCard
+import app.safekeys.ui.QuietButton
+import app.safekeys.ui.SafeKeysTheme
+import app.safekeys.ui.SafeScreen
 
+/** Full-screen help. The first page is only: what happened, and who to call right now. */
 class DangerActivity : ComponentActivity() {
     private data class Request(
         val conversationId: String?,
@@ -34,37 +43,37 @@ class DangerActivity : ComponentActivity() {
 
     private val request = mutableStateOf(Request(null, emptySet(), false))
 
+    /** Starts as locked, so nothing personal shows before the real state is known. */
+    private val locked = mutableStateOf(true)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
         request.value = readRequest(intent)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(
-                primary = Color(0xFF642B87),
-                background = Color(0xFFFBF7FF),
-                onBackground = Color(0xFF302139),
-                primaryContainer = Color(0xFFFAE4F0),
-                onPrimaryContainer = Color(0xFF302139),
-            )) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    val req = request.value
-                    key(req) {
-                        DangerScreen(
-                            categories = req.categories,
-                            outgoing = req.outgoing,
-                            info = if (isLocked()) null else req.conversationId?.let { ConversationRegistry.get(it) },
-                            onDial = ::dialFromHere,
-                            onEvidence = ::openAlertScreen,
-                            onShare = { HelpActions.shareText(this, it) },
-                            onClose = { finish() },
-                        )
-                    }
+            SafeKeysTheme {
+                val req = request.value
+                val isLocked = locked.value
+                key(req) {
+                    DangerScreen(
+                        categories = req.categories,
+                        outgoing = req.outgoing,
+                        // Names are hidden while the phone is locked.
+                        info = if (isLocked) null else req.conversationId?.let { ConversationRegistry.get(it) },
+                        locked = isLocked,
+                        onDial = { number -> afterUnlock { HelpActions.dial(this, number) } },
+                        onEvidence = ::openAlertScreen,
+                        onShare = { text -> afterUnlock { HelpActions.shareText(this, text) } },
+                        onClose = { finish() },
+                    )
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        locked.value = isLocked()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -98,16 +107,18 @@ class DangerActivity : ComponentActivity() {
 
     private fun isLocked(): Boolean = getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    private fun dialFromHere(number: String) {
+    /** Runs [action] now, or after the user unlocks the phone. Cancelling the unlock does nothing. */
+    private fun afterUnlock(action: () -> Unit) {
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard.isKeyguardLocked) {
             keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() {
-                    HelpActions.dial(this@DangerActivity, number)
+                    locked.value = false
+                    action()
                 }
             })
         } else {
-            HelpActions.dial(this, number)
+            action()
         }
     }
 
@@ -115,7 +126,7 @@ class DangerActivity : ComponentActivity() {
         startActivity(
             Intent(this, AlertActivity::class.java)
                 .putExtra(AlertActivity.EXTRA_CONVERSATION_ID, conversationId)
-                .putExtra(AlertActivity.EXTRA_SECTION, AlertActivity.SECTION_EVIDENCE),
+                .putExtra(AlertActivity.EXTRA_SECTION, AlertActivity.SECTION_OVERVIEW),
         )
     }
 
@@ -137,79 +148,113 @@ class DangerActivity : ComponentActivity() {
     }
 }
 
+private const val PAGE_MAIN = 0
+private const val PAGE_STEPS = 1
+private const val PAGE_MORE = 2
+
 @Composable
 private fun DangerScreen(
     categories: Set<Category>,
     outgoing: Boolean,
     info: ConversationInfo?,
+    locked: Boolean,
     onDial: (String) -> Unit,
     onEvidence: (String) -> Unit,
     onShare: (String) -> Unit,
     onClose: () -> Unit,
 ) {
     val content = DangerGuide.forCategories(categories, outgoing)
-    val primary = content.helplines.firstOrNull()
-    var showSteps by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableIntStateOf(PAGE_MAIN) }
+    val toMain = { page = PAGE_MAIN }
+    BackHandler(enabled = page != PAGE_MAIN, onBack = toMain)
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            ) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(content.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(content.message, style = MaterialTheme.typography.bodyLarge)
-                    if (info != null && !outgoing) {
-                        Text("הודעה מ־${info.sender} ב־${info.appLabel}", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-
-            if (primary != null) {
-                Button(onClick = { onDial(primary.number) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("${primary.title} · ${primary.number}")
-                }
-                Text(primary.description, style = MaterialTheme.typography.bodySmall)
-                Text("לחיצה פותחת את החייגן", style = MaterialTheme.typography.bodySmall)
-            }
-
-            OutlinedButton(
-                onClick = {
-                    val message = if (outgoing) {
-                        "היי, עובר עליי משהו קשה ואני צריכה לדבר עם מישהו. אפשר לדבר?"
-                    } else {
-                        BlockReportGuide.trustedAdultMessage(info?.sender ?: "מישהו", info?.appLabel ?: "הטלפון")
-                    }
-                    onShare(message)
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("שתפי מבוגר שאת סומכת עליו") }
-
-            for (line in content.helplines.drop(1)) {
-                OutlinedButton(onClick = { onDial(line.number) }, modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        Text("${line.title} · ${line.number}", fontWeight = FontWeight.Bold)
-                        Text(line.description, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
-            if (info != null && !outgoing) {
-                OutlinedButton(onClick = { onEvidence(info.conversationId) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("שמירת ראיה, חסימה ודיווח")
-                }
-            }
-            if (content.steps.isNotEmpty()) {
-                TextButton(onClick = { showSteps = !showSteps }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (showSteps) "הסתירי הנחיות" else "מה עוד אפשר לעשות?")
-                }
-                if (showSteps) content.steps.forEachIndexed { index, step -> Text("${index + 1}. $step") }
-            }
-            TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("סגירה") }
+    // key: every page starts scrolled to its top.
+    key(page) {
+        when (page) {
+            PAGE_STEPS -> StepsPage(content.steps, onDone = toMain)
+            PAGE_MORE -> MorePage(
+                content = content,
+                conversationId = info?.conversationId.takeIf { !outgoing },
+                onDial = onDial,
+                onEvidence = onEvidence,
+                onBack = toMain,
+            )
+            else -> MainPage(content, outgoing, info, locked, onDial, onShare, onOpen = { page = it }, onClose)
         }
+    }
+}
+
+@Composable
+private fun MainPage(
+    content: DangerContent,
+    outgoing: Boolean,
+    info: ConversationInfo?,
+    locked: Boolean,
+    onDial: (String) -> Unit,
+    onShare: (String) -> Unit,
+    onOpen: (Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    val adults by AppState.trustedAdults.collectAsState()
+    SafeScreen(content.title) {
+        HeroCard(content.message) {
+            if (info != null && !outgoing) Text("הודעה מ-${info.sender} ב${info.appLabel}")
+        }
+
+        TrustedAdultCallButtons(adults, locked, onDial)
+        content.helplines.firstOrNull()?.let { line ->
+            BigButton(line.callLabel, main = true) { onDial(line.number) }
+            Text(line.description, style = MaterialTheme.typography.bodySmall)
+        }
+        if (adults.isEmpty()) {
+            BigButton("לשלוח הודעה למבוגר") {
+                onShare(
+                    if (outgoing) "היי, עובר עליי משהו קשה ואני צריכה לדבר עם מישהו. אפשר לדבר?"
+                    else BlockReportGuide.trustedAdultMessage(info?.sender ?: "מישהו", info?.appLabel ?: "הטלפון"),
+                )
+            }
+        }
+        BigButton("מה לעשות עכשיו?") { onOpen(PAGE_STEPS) }
+        QuietButton(if (Helpline.CHILD_ONLINE in content.helplines) "מה זה 105? ועוד עזרה" else "עוד עזרה") {
+            onOpen(PAGE_MORE)
+        }
+        QuietButton("סגירה", onClose)
+    }
+}
+
+/** One instruction at a time. */
+@Composable
+private fun StepsPage(steps: List<String>, onDone: () -> Unit) {
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    SafeScreen("מה לעשות עכשיו?", "צעד ${index + 1} מתוך ${steps.size}") {
+        HeroCard(steps[index])
+        if (index < steps.lastIndex) BigButton("הבא", main = true) { index++ }
+        else BigButton("למי להתקשר?", main = true, onClick = onDone)
+        if (index > 0) QuietButton("הקודם") { index-- }
+        else QuietButton("חזרה", onDone)
+    }
+}
+
+@Composable
+private fun MorePage(
+    content: DangerContent,
+    conversationId: String?,
+    onDial: (String) -> Unit,
+    onEvidence: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    SafeScreen("עוד עזרה") {
+        if (conversationId != null) {
+            BigButton("לשמור הוכחה, לחסום או לדווח") { onEvidence(conversationId) }
+        }
+        content.helplines.drop(1).forEach { line ->
+            InfoCard {
+                Text(line.description)
+                BigButton(line.callLabel) { onDial(line.number) }
+            }
+        }
+        if (Helpline.CHILD_ONLINE in content.helplines) About105Card()
+        DialerNote()
+        QuietButton("חזרה", onBack)
     }
 }

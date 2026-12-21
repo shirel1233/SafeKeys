@@ -8,6 +8,8 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Dao
 abstract class SafeKeysDao {
@@ -25,6 +27,15 @@ abstract class SafeKeysDao {
 
     @Query("DELETE FROM muted_conversations")
     abstract fun clearMuted()
+
+    @Query("SELECT * FROM trusted_adults ORDER BY addedAt")
+    abstract fun trustedAdults(): List<TrustedAdult>
+
+    @Upsert
+    abstract fun saveTrustedAdult(adult: TrustedAdult)
+
+    @Query("DELETE FROM trusted_adults WHERE phone = :phone")
+    abstract fun removeTrustedAdult(phone: String)
 
     @Query("INSERT OR IGNORE INTO daily_stats(day, source, severity, count) VALUES(:day, :source, :severity, 0)")
     protected abstract fun ensureStat(day: String, source: Int, severity: Int)
@@ -49,10 +60,22 @@ abstract class SafeKeysDao {
 }
 
 @Database(
-    entities = [AppSettings::class, MutedConversation::class, DailyStat::class],
-    version = 1,
+    entities = [AppSettings::class, MutedConversation::class, DailyStat::class, TrustedAdult::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class SafeKeysDatabase : RoomDatabase() {
     abstract fun dao(): SafeKeysDao
+
+    companion object {
+        /** Version 2 adds the trusted adults; settings and statistics are kept. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `trusted_adults` " +
+                        "(`phone` TEXT NOT NULL, `name` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`phone`))",
+                )
+            }
+        }
+    }
 }

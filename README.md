@@ -1,129 +1,391 @@
-# SafeKeys
+# SafeKeys: מסמך סיכום
 
-SafeKeys is an Android app that helps protect people from harmful messages in their everyday chats. It works on the device, has no internet permission, and does not store or send the text of the messages it reads.
+> אפליקציית אנדרואיד אישית שמגינה מאלימות, בריונות והטרדה ברשת.
+> כל הזיהוי נעשה על הטלפון, ושום טקסט לא יוצא ממנו.
 
-The app is written in Kotlin with Jetpack Compose and Room. The user interface is mostly in Hebrew, with English support for the dictionary and detection tests.
+גרסה: 0.5.0 (שלב 5 מתוך 5) · Android 8.0 ומעלה (minSdk 26) · נבנתה ונבדקה עבור Android 16
 
-## Features
+---
 
-- **Safe keyboard (Input Method Editor).** `SafeKeysIme` is a keyboard service that checks text as it is typed. Hebrew and English layouts are defined in `keyboard/KeyboardLayouts.kt`.
-- **Incoming message monitoring.** `NotificationMonitorService` is a notification listener. It analyses incoming messages from the chat apps the user chooses (see `notifications/MonitoredApps.kt`) and raises alerts through `AlertNotifier`.
-- **On-screen chat monitoring.** `ChatScreenMonitorService` is an accessibility service. It reads the open conversation only in supported messaging apps, and shows a small overlay (`ChatOverlay`) above the chat when it detects a problem. Password fields, the text input field, and other apps (such as banking) are not read.
-- **Detection pipeline.** The `detection` package contains a rule-based classifier (`RuleClassifier`), text normalisation for Hebrew and English (`TextNormalizer`), severity and category models (`Detection.kt`), and guidance texts (`DangerGuide`, `IncomingAdvice`, `SoftenSuggestions`).
-- **Alerts and help.** `AlertActivity` and `DangerActivity` show alerts, including full-screen urgent help when the phone is locked. `HelpActions` and `BlockReportGuide` offer next steps such as blocking or reporting a sender.
-- **Incognito mode.** A Quick Settings tile (`IncognitoTileService`) pauses monitoring for a while.
-- **Muted conversations.** Conversations can be muted; they are stored in hashed form (`MutedConversations`).
-- **Local storage only.** Settings, hashed muted conversations, and anonymous daily counts are stored in a local Room database (`data/SafeKeysDatabase.kt`).
+## תוכן עניינים
 
-## Privacy and permissions
+1. [הרעיון](#1-הרעיון)
+2. [מה יש באפליקציה](#2-מה-יש-באפליקציה)
+3. [רמות חומרה ומה קורה בכל אחת](#3-רמות-חומרה-ומה-קורה-בכל-אחת)
+4. [פרטיות ואבטחה](#4-פרטיות-ואבטחה)
+5. [בנייה: איך מריצים](#5-בנייה-איך-מריצים)
+6. [התקנה על הטלפון](#6-התקנה-על-הטלפון)
+7. [הפעלה ראשונה: הרשאות צעד אחר צעד](#7-הפעלה-ראשונה-הרשאות-צעד-אחר-צעד)
+8. [שימוש יומיומי](#8-שימוש-יומיומי)
+9. [המילון: עריכה והרחבה](#9-המילון-עריכה-והרחבה)
+10. [בדיקות](#10-בדיקות)
+11. [מבנה הפרויקט](#11-מבנה-הפרויקט)
+12. [מגבלות ידועות](#12-מגבלות-ידועות)
+13. [פתרון תקלות](#13-פתרון-תקלות)
 
-- The app does **not** request the `INTERNET` permission, so data cannot leave the device.
-- Message text is analysed on the device and is not persisted.
-- Each sensitive permission is enabled by the user from a system setting:
-  - Keyboard service: *Settings > Keyboards > enable SafeKeys*.
-  - Notification access: *Settings > Notifications > Notification access > SafeKeys*.
-  - Accessibility service: *Settings > Accessibility > Installed apps > SafeKeys*.
-  - Notifications (Android 13+): requested on the setup screen.
-  - Full-screen intent (Android 14+): can be toggled in *Settings > Apps > SafeKeys*.
-- On Android 13 and later, a sideloaded app may need "Allow restricted settings" before notification access and accessibility can be enabled.
+---
 
-## Project structure
+## 1. הרעיון
+
+SafeKeys עובדת בשני כיוונים:
+
+- **הודעות יוצאות, דרך המקלדת:** כשאתה כותב משהו פוגע, מופיעה הודעה עדינה: "בטוח שאתה רוצה לשלוח?" לצד 2–3 ניסוחים רכים יותר. **השליחה אף פעם לא נחסמת.** ההחלטה תמיד שלך.
+- **הודעות נכנסות, דרך ניטור השיחות:** כשמישהו שולח לך הודעה פוגענית, מאיימת או מסוכנת, מופיעה התראה. בהתראה יש הצעות תגובה, שמירת ראיות, הסבר איך לחסום ולדווח, ופנייה למבוגר או לגורם עזרה.
+
+הטון תומך ולא מטיף, בעברית פשוטה. ההצעות קצרות ומכבדות ולא מסלימות. במצבי סכנה, כמו איום, סחיטה, הטרדה מינית או פגיעה עצמית, האפליקציה מציגה מסך עזרה עם מספרי חירום. גם שם היא **לא מתקשרת לבד**, אלא רק פותחת את החייגן.
+
+האפליקציה לשימוש אישי. מתקינים אותה כקובץ APK והיא לא עולה ל-Google Play.
+
+---
+
+## 2. מה יש באפליקציה
+
+| רכיב | מה הוא עושה |
+|---|---|
+| **מקלדת SafeKeys** | מקלדת עברית ואנגלית. בודקת את המשפט שאתה כותב אחרי רווח או סימן פיסוק, ומציגה פס אזהרה עם ניסוחים חלופיים. |
+| **שכבת התראות** (Notification Listener) | קוראת הודעות נכנסות מההתראות של וואטסאפ, טלגרם, אינסטגרם וה-SMS. |
+| **שכבת מסך** (Accessibility Service) | קוראת את השיחה הפתוחה על המסך באפליקציות שבחרת, ומציגה חלונית צפה (overlay) בתוך הצ'אט. |
+| **מסך התראה** | מסך קצר: מה קרה, ו-4 כפתורים שכל אחד פותח דף קצר: לדבר עם מישהו, מה לענות, לשמור הוכחה, לחסום או לדווח. |
+| **מסך סכנה** | מסך מלא, גם מעל מסך הנעילה. בו כפתור חיוג למבוגר שנבחר מראש, כפתור למוקד המתאים (105 / 1201 / 100), והנחיות צעד אחר צעד. |
+| **מצב פרטי** | מכבה את כל הניטור ל-30 דקות, שעה, 3 שעות או עד שתכבה אותו. אפשר להפעיל אותו גם מאריח בהגדרות המהירות. |
+| **מסך הגדרות** | מבוגרים שסומכים עליהם, כמות ההתראות, איפה לבדוק, מצב פרטי, השתקות, סיכום, פרטיות ומתקדם. |
+| **מסך פרטיות** | מופיע בהפעלה הראשונה. עד שתאשר אותו, שום ניטור לא פועל. |
+
+**אפליקציות שאפשר לנטר:** WhatsApp, WhatsApp Business, Telegram, Instagram, ואפליקציית ה-SMS שמוגדרת כברירת מחדל בטלפון.
+
+**מספרי עזרה:**
+
+| מספר | גוף | מתי הוא מוצג |
+|---|---|---|
+| **105** | המוקד הלאומי להגנה על ילדים ברשת | סחיטה, הטרדה מינית |
+| **1201** | ער"ן, עזרה נפשית ראשונה | פגיעה עצמית, מצוקה |
+| **100** | משטרה | איום ממשי |
+| **101** | מד"א | חירום רפואי |
+
+---
+
+## 3. רמות חומרה ומה קורה בכל אחת
+
+כל הודעה מקבלת **רמת חומרה** ו**ציון ביטחון** בין 0 ל-1. התראה מוצגת רק כשהציון עובר את הסף שהגדרת. ברירת המחדל היא 0.5.
+
+| רמה | דוגמאות | מה קורה |
+|---|---|---|
+| **LOW** | עלבון קל ("טיפש", 🖕) | התראה שקטה, בלי צליל |
+| **MEDIUM** | השפלה, קללה חמורה, לחץ | התראה בולטת עם הצעות תגובה |
+| **HIGH** | איום, סחיטה (גם סחיטה מינית), בקשת תמונות מקטין, פגיעה עצמית | מסך סכנה מלא עם כפתור חיוג |
+
+**מנגנונים נגד הצפה:**
+- מאותה שיחה תופיע לכל היותר התראה קולנית אחת בכל 60 שניות. התראות חוזרות מתאחדות להתראה אחת לכל שיחה.
+- שלוש הודעות LOW תוך 10 דקות מאותה שיחה מקבלות התראה בולטת יותר.
+- "אל תציג שוב לשיחה הזו" משתיק שיחה. **הודעה ברמת HIGH עוקפת את ההשתקה.**
+- גם כשהרגישות בהגדרות גבוהה, סף ההתראה להודעות HIGH לא עולה מעל 0.5, כדי שמצבי סכנה לא יוסתרו.
+
+**זיהוי בדיחה:** ציון ההודעה יורד כשיש בה חחחח, 😂, "בצחוק", lol וכדומה. בפגיעה עצמית ההפחתה קטנה יותר, כי גם "בצחוק" זה עלול להיות אמיתי.
+
+---
+
+## 4. פרטיות ואבטחה
+
+- **הניתוח כולו נעשה על המכשיר.** לאפליקציה אין הרשאת INTERNET בכלל, ובדקתי את זה בקובץ ה-APK עצמו.
+- **לא נשמר שום טקסט של הודעות.** מסד הנתונים המקומי (Room) שומר רק:
+  - הגדרות.
+  - מזהים מוצפנים (hash) של שיחות מושתקות, בלי שם ובלי תוכן.
+  - שם ומספר טלפון של עד 3 מבוגרים, רק אם המשתמשת בחרה אותם.
+  - מספרים לסטטיסטיקה, למשל "3 התראות LOW ביום ראשון ממקלדת". הם נמחקים אחרי 90 יום.
+- **המקלדת לא בודקת** שדות סיסמה, מספרים (כמו כרטיס אשראי, טלפון או תאריך), אימייל או כתובת אתר.
+- **שירות הנגישות** פועל רק על האפליקציות שבחרת. הוא מתעלם משדות סיסמה ולא נוגע באפליקציות בנקאות ותשלום, כי הן לא ברשימה.
+- **אין גיבוי לענן:** `allowBackup=false`, וגם העברה בין מכשירים חסומה.
+- **ראיות** נשמרות רק כשאתה בוחר: צילום מסך שאתה מצלם, או פרטים שאתה מעתיק. האפליקציה לא שומרת אותן בעצמה.
+- **מצב פרטי** עוצר את כל הניטור עד הזמן שבחרת.
+
+---
+
+## 5. בנייה: איך מריצים
+
+### דרישות
+
+- Android Studio, כולל ה-JDK המובנה שלו (JBR).
+- Android SDK 35, שמותקן דרך Android Studio.
+- תיקיית הפרויקט: `C:\Users\cohen\Desktop\app write\SafeKeys`
+
+### מתוך Android Studio (הכי פשוט)
+
+1. File ← Open ← בוחרים את התיקייה `SafeKeys`.
+2. מחכים שה-Gradle Sync יסתיים.
+3. מחברים את הטלפון, בוחרים אותו למעלה ולוחצים ▶ Run.
+
+### משורת הפקודה (PowerShell)
+
+בונים קובץ APK:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; Set-Location "C:\Users\cohen\Desktop\app write\SafeKeys"; .\gradlew.bat assembleDebug
+```
+
+הקובץ נוצר כאן:
+`SafeKeys\app\build\outputs\apk\debug\app-debug.apk`
+
+מריצים את כל הבדיקות, את lint ואת הבנייה בפקודה אחת:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; Set-Location "C:\Users\cohen\Desktop\app write\SafeKeys"; .\gradlew.bat testDebugUnitTest lintDebug assembleDebug
+```
+
+> ההרצה הראשונה עלולה לקחת 10–15 דקות, כי Gradle מוריד ספריות. ההרצות הבאות מהירות יותר.
+
+---
+
+## 6. התקנה על הטלפון
+
+### הכנת הטלפון (פעם אחת)
+
+1. הגדרות ← מידע על הטלפון ← לוחצים **7 פעמים** על "מספר Build". זה מפעיל את אפשרויות המפתח.
+2. הגדרות ← מערכת ← אפשרויות למפתחים ← מפעילים **ניפוי באגים ב-USB** (USB debugging).
+3. מחברים את הטלפון למחשב בכבל ומאשרים בטלפון את "Allow USB debugging".
+
+### התקנה
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "C:\Users\cohen\Desktop\app write\SafeKeys\app\build\outputs\apk\debug\app-debug.apk"
+```
+
+הדגל `-r` מעדכן גרסה קיימת בלי למחוק את ההגדרות.
+
+**דרך חלופית בלי כבל:** מעתיקים את `app-debug.apk` לטלפון, פותחים אותו ומאשרים "התקנה ממקורות לא ידועים".
+
+---
+
+## 7. הפעלה ראשונה: הרשאות צעד אחר צעד
+
+פותחים את SafeKeys. במסך הראשי יש רשימת הפעלה, וכל שורה בה מסומנת ✓ כשהיא מוכנה. לחיצה על שורה פותחת את המסך הנכון במערכת.
+
+### שלב 0: מסך פרטיות
+קוראים ומאשרים. בלי האישור הזה שום דבר לא מנוטר.
+
+### שלב 1: המקלדת
+- הגדרות ← מערכת ← מקלדת ← מקלדות במסך ← מפעילים את **SafeKeys**.
+- בשדה טקסט כלשהו לוחצים על סמל המקלדת למטה ובוחרים SafeKeys.
+- המערכת מציגה אזהרה בנוסח "מקלדת זו עשויה לאסוף טקסט". זו אזהרה רגילה לכל מקלדת. SafeKeys לא שומרת טקסט ולא שולחת אותו.
+
+### שלב 2: התראות (POST_NOTIFICATIONS)
+לוחצים "אפשר" כשמופיעה הבקשה.
+
+### שלב 3: גישה להתראות (Notification Listener)
+הגדרות ← אפליקציות ← גישה מיוחדת ← גישה להתראות ← **SafeKeys** ← מפעילים.
+
+### שלב 4: נגישות (Accessibility Service)
+
+⚠️ **ב-Android 13 ומעלה צריך קודם לאשר "הגדרות מוגבלות"**, כי האפליקציה לא הותקנה מ-Google Play:
+
+1. מנסים להפעיל: הגדרות ← נגישות ← אפליקציות שהותקנו ← SafeKeys. המתג יהיה אפור, ותופיע הודעה ש"ההגדרה מוגבלת".
+2. הולכים להגדרות ← אפליקציות ← **SafeKeys**.
+3. לוחצים על **⋮** בפינה העליונה ← **"אפשר הגדרות מוגבלות"** (Allow restricted settings) ← מאשרים בטביעת אצבע או בקוד.
+4. חוזרים לנגישות ← SafeKeys ← מפעילים.
+
+> אם האפשרות ⋮ לא מופיעה, צריך קודם לנסות להפעיל את הנגישות פעם אחת (סעיף 1) ורק אחר כך לחזור למסך האפליקציה.
+
+### שלב 5: התראות במסך מלא (USE_FULL_SCREEN_INTENT)
+ב-Android 14 ומעלה צריך לאשר את ההרשאה הזו ידנית:
+הגדרות ← אפליקציות ← SafeKeys ← **התראות במסך מלא** ← מפעילים.
+בלי ההרשאה הזו, מסך הסכנה לא ייפתח מעל מסך הנעילה ויופיע רק כהתראה.
+
+### שלב 6 (לא חובה): אריח מצב פרטי
+מושכים את הגדרות המהירות למטה ← ✏️ עריכה ← גוררים את **SafeKeys: מצב פרטי** לאזור האריחים הפעילים.
+
+### בדיקה שהכול עובד
+במסך הראשי, תחת "אפשרויות נוספות", יש שני כפתורים:
+- **"להציג התראה לדוגמה"** מציג התראה לדוגמה.
+- **"להציג מסך עזרה לדוגמה"** פותח את מסך הסכנה, בלי לחייג.
+
+### סיכום ההרשאות
+
+| הרשאה | בשביל מה | איך מפעילים |
+|---|---|---|
+| `BIND_INPUT_METHOD` | המקלדת | שלב 1 |
+| `POST_NOTIFICATIONS` | הצגת התראות | שלב 2 |
+| `BIND_NOTIFICATION_LISTENER_SERVICE` | קריאת הודעות נכנסות מההתראות | שלב 3 |
+| `BIND_ACCESSIBILITY_SERVICE` | קריאת השיחה הפתוחה וחלונית צפה | שלב 4, כולל הגדרות מוגבלות |
+| `USE_FULL_SCREEN_INTENT` | מסך סכנה מעל מסך הנעילה | שלב 5 |
+| `BIND_QUICK_SETTINGS_TILE` | אריח מצב פרטי | שלב 6, בלי אישור |
+| ~~`INTERNET`~~ | **לא קיימת** | n/a |
+
+---
+
+## 8. שימוש יומיומי
+
+### כשאתה כותב
+מעל המקלדת מופיע פס עדין: "בטוח שאתה רוצה לשלוח?", ומתחתיו כפתורים עם ניסוחים חלופיים.
+- לחיצה על ניסוח מחליפה את המשפט שכתבת.
+- "✕" סוגר את הפס, ואפשר לשלוח כרגיל.
+- אם כתבת משהו על פגיעה עצמית, לא יופיעו ניסוחים חלופיים. במקומם יופיעו "לדבר עם ער"ן 1201" ו"עזרה עכשיו".
+
+### כשמגיעה הודעה פוגענית
+ההתראה ממשיכה לפי רמת החומרה (ראו טבלה בסעיף 3). לחיצה עליה פותחת את מסך ההתראה:
+- **לדבר עם מישהו:** חיוג למבוגר שנבחר מראש, מספרי חירום והסבר על מוקד 105.
+- **לראות מה אפשר לענות:** "להעתיק ולפתוח את השיחה". המשתמשת מחליטה אם לשלוח.
+- **לשמור הוכחה:** איך לצלם מסך, והעתקת שם, אפליקציה ושעה.
+- **לחסום או לדווח:** הוראות לאפליקציה שממנה הגיעה ההודעה.
+- **"להשתיק את השיחה הזו":** (בדף התשובות) משתיק את השיחה. אפשר לבטל את ההשתקה בהגדרות.
+
+### מסך סכנה
+נפתח לבד במצבים חמורים: ציון HIGH וביטחון של 0.8 ומעלה.
+- כפתור גדול לחיוג למספר המתאים, שרק **פותח את החייגן**.
+- מספרי עזרה נוספים והסבר קצר מה לעשות.
+- כשהטלפון נעול, לא מוצג שם השולח.
+
+### מצב פרטי
+במסך הראשי, בהגדרות או באריח המהיר. כל עוד המצב פעיל מופיעה התראה קבועה עם כפתור "כבה". **שים לב: בזמן מצב פרטי גם מצבי סכנה לא מזוהים.**
+
+### מבוגר שאת סומכת עליו
+בוחרים מראש (מהמסך הראשי או מההגדרות) עד 3 מבוגרים, מאנשי הקשר או בהקלדה. במסך העזרה מופיע מיד כפתור "להתקשר אל...". השם והמספר נשמרים רק בטלפון. בטלפון נעול הכפתור מופיע בלי השם.
+
+### מסך הגדרות
+
+| הגדרה | מה היא עושה | מתי משתמשים בה | ברירת מחדל |
+|---|---|---|---|
+| המבוגרים שלי | אנשי הקשר שמסך העזרה מציע להתקשר אליהם | כדאי להגדיר מיד אחרי ההתקנה | ריק |
+| כמה התראות לקבל | "יותר" (סף 0.3): גם חלק מהודעות שנראות כמו צחוק. "רגיל" (0.5). "פחות" (0.7): בלי עלבון קל בודד. מצבי סכנה מוצגים בכל בחירה | כשיש יותר מדי או מעט מדי התראות | רגיל |
+| לפני שאני שולחת | הצעת ניסוח בזמן כתיבה במקלדת SafeKeys | לכבות אם ההצעות מפריעות | פעיל |
+| הודעות שמגיעות אליי | בדיקת הודעות מתוך ההתראות, כשהשיחה סגורה | להשאיר פעיל | פעיל |
+| כשהשיחה פתוחה | בדיקת הודעות חדשות על המסך, בתוך השיחה | להשאיר פעיל | פעיל |
+| הודעה קטנה מעל השיחה | באנר בתוך הצ'אט. כבוי: התראה רגילה במקומו | לכבות אם הבאנר מפריע או שרואים את המסך | פעיל |
+| באילו אפליקציות | אילו אפליקציות נבדקות | להסיר אפליקציה שלא רוצים לבדוק | כולן |
+| מצב פרטי | עוצר כל בדיקה לזמן מוגבל, כולל מצבי סכנה | הפסקה קצרה | כבוי |
+| שיחות שהשתקתי | כמה שיחות מושתקות, וביטול ההשתקה | כשרוצים לקבל שוב התראות משיחה | אין |
+| הסיכום שלי | מספר ההתראות ב-7 הימים האחרונים, בלי תוכן | כדי לראות אם המצב חוזר על עצמו | |
+| פרטיות | מה נקרא ומה נשמר | בכל שאלה על פרטיות | |
+| מתקדם: SafeKeys מתבלבלת | הופך את זיהוי הצדדים בצ'אט | כשהאפליקציה בשפה אחרת מהטלפון | כבוי |
+| מתקדם: מילון | טעינה מחדש של `dictionary_extra.txt` | אחרי הוספת מילים לקובץ | |
+
+
+---
+
+## 9. המילון: עריכה והרחבה
+
+### הקובץ הראשי
+`app/src/main/assets/dictionary_he_en.txt` (שינוי בו דורש בנייה מחדש).
+
+פורמט של שורה: `רמה|קטגוריה|מילה או ביטוי`
+
+```
+low|INSULT|טיפש
+medium|HUMILIATION|אף אחד לא רוצה אותך
+medium|INSULT|ben zona
+```
+
+- **רמות:** `low`, `medium`, `high`
+- **קטגוריות:** `INSULT` (עלבון), `HUMILIATION` (השפלה), `PRESSURE` (לחץ), `THREAT` (איום), `EXTORTION` (סחיטה), `SEXUAL` (מיני), `SELF_HARM` (פגיעה עצמית)
+- שורה שמתחילה ב-`#` היא הערה.
+
+### מה הנרמול עושה אוטומטית
+לא צריך לכתוב כל וריאציה. האפליקציה מזהה לבד:
+
+| מה | דוגמה |
+|---|---|
+| ניקוד | מְטֻמְטָם = מטומטם |
+| אותיות סופיות | מטומטמ = מטומטם |
+| ט/ת, ק/כ | מתומתם, מניאכ |
+| כתיב חסר (בלי ו/י, במילים של 4 אותיות ומעלה) | מטמטם |
+| אותיות כפולות | אידיוווט |
+| סימנים בתוך מילה | אי-די-וט, מט*מטם, א.י.ד.י.ו.ט |
+| מספרים במקום אותיות | 1d10t |
+| תחיליות וסיומות בעברית | והמטומטם, מטומטמים |
+| אימוג'ים | 🖕 = fingermoji, 🤡 = clownmoji, 💩 = poopmoji |
+
+### הוספת מילים בלי לבנות מחדש
+1. יוצרים קובץ טקסט בשם `dictionary_extra.txt` (בקידוד UTF-8) באותו פורמט.
+2. מעבירים אותו לטלפון:
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" push dictionary_extra.txt /sdcard/Android/data/app.safekeys/files/
+   ```
+3. בהגדרות של SafeKeys לוחצים על **"לטעון את המילון מחדש"** (תחת "מתקדם").
+
+### מה לא במילון אלא בקוד
+איומים, סחיטה, בקשות מיניות ופגיעה עצמית תלויים בסדר המילים, למשל "אני **אהרוג** אותך" לעומת "המשחק **הרג** אותי". לכן הם מזוהים בתבניות (regex) בקובץ `RuleClassifier.kt`. אפשר גם להוסיף מילים בודדות כאלה למילון.
+
+> מילים כמו זבל, דפוק, מגוחך ואפס **הושארו בחוץ בכוונה**, כי הן נפוצות מדי בשיחה רגילה ("תוריד את הזבל").
+
+---
+
+## 10. בדיקות
+
+149 בדיקות יחידה, וכולן עוברות.
+
+| קובץ | מה הוא בודק |
+|---|---|
+| `RuleClassifierTest` | זיהוי בסיסי, ניקוד, הסתרות, בדיחות, משפטים תמימים |
+| `TextNormalizerTest`, `SoftenSuggestionsTest` | נרמול טקסט, ניסוחים חלופיים |
+| `IncomingAdvisorTest` | הצעות תגובה לפי סוג |
+| `AlertPolicyTest` | השהיה בין התראות, איחוד, הסלמה, השתקה |
+| `Stage2HelpersTest` | מזהי שיחות, מיפוי אפליקציות, מדריכי חסימה |
+| `ChatScreenParserTest`, `NewMessageTrackerTest` | קריאת מסך הצ'אט וזיהוי הודעות חדשות |
+| `Stage4DetectionTest`, `DangerGuideTest` | מצבי סכנה ובחירת מספר חירום |
+| `Stage5HebrewTest` | שגיאות כתיב, עברית מדוברת, תעתיק לועזי, אימוג'ים |
+| `MonitoringRulesTest` | הסכמה, מצב פרטי, מתגים, בחירת אפליקציות |
+
+הרצה:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; Set-Location "C:\Users\cohen\Desktop\app write\SafeKeys"; .\gradlew.bat testDebugUnitTest
+```
+
+דוח מפורט: `app\build\reports\tests\testDebugUnitTest\index.html`
+
+---
+
+## 11. מבנה הפרויקט
 
 ```
 SafeKeys/
-├── app/
-│   ├── build.gradle.kts              # Module configuration and dependencies
-│   └── src/
-│       ├── main/
-│       │   ├── AndroidManifest.xml
-│       │   ├── assets/               # dictionary_he_en.txt (Hebrew/English word list)
-│       │   ├── java/app/safekeys/
-│       │   │   ├── MainActivity.kt   # Setup checklist and entry screen
-│       │   │   ├── SafeKeysApp.kt    # Application class (initialises AppState)
-│       │   │   ├── accessibility/    # On-screen chat reading and overlay
-│       │   │   ├── alerts/           # Alert and danger screens, help actions
-│       │   │   ├── data/             # Room entities, database, rules, app state
-│       │   │   ├── detection/        # Classifier, normaliser, guidance texts
-│       │   │   ├── incognito/        # Quick Settings tile and stop receiver
-│       │   │   ├── keyboard/         # Input method service and layouts
-│       │   │   ├── notifications/    # Notification listener, alerts, muting
-│       │   │   └── settings/         # Consent, settings, incognito card
-│       │   └── res/                  # Strings, colours, themes, drawables, icons
-│       └── test/                     # JVM unit tests
-├── gradle/wrapper/                   # Gradle wrapper
-├── build.gradle.kts
-├── settings.gradle.kts
-├── gradle.properties
-├── gradlew / gradlew.bat
-└── .gitignore
+├── app/build.gradle.kts            הגדרות בנייה (Kotlin, Compose, Room)
+└── app/src/main/
+    ├── AndroidManifest.xml         רכיבים והרשאות, כולל הסבר לכל אחת
+    ├── assets/dictionary_he_en.txt המילון
+    └── java/app/safekeys/
+        ├── MainActivity.kt         מסך ראשי ורשימת הפעלה
+        ├── SafeKeysApp.kt          אתחול האפליקציה
+        ├── detection/              מנוע הזיהוי (בלי תלות באנדרואיד)
+        │   ├── Detection.kt          רמות, קטגוריות, ממשק AbuseClassifier
+        │   ├── TextNormalizer.kt     נרמול טקסט
+        │   ├── RuleClassifier.kt     מילון ותבניות וציון ביטחון
+        │   ├── SoftenSuggestions.kt  ניסוחים חלופיים להודעות יוצאות
+        │   ├── IncomingAdvice.kt     הצעות תגובה להודעות נכנסות
+        │   ├── DangerGuide.kt        מספרי חירום וכללי הסלמה
+        │   └── ClassifierProvider.kt טעינת המילון והקובץ הנוסף
+        ├── keyboard/               המקלדת
+        ├── notifications/          שכבת ההתראות, השהיה בין התראות, השתקות
+        ├── accessibility/          שכבת המסך, קריאת הצ'אט, חלונית צפה
+        ├── alerts/                 מסך התראה, מסך סכנה, חסימה ודיווח
+        ├── data/                   Room: הגדרות, השתקות, סטטיסטיקה
+        ├── incognito/              מצב פרטי ואריח מהיר
+        └── settings/               מסך פרטיות ומסך הגדרות
 ```
 
-## Requirements
+**החלפה עתידית במודל ML:** כל הזיהוי עובר דרך הממשק `AbuseClassifier`. כדי לעבור למודל TFLite, כותבים מחלקה שמממשת את הממשק ומחליפים אותה ב-`ClassifierProvider`, בלי לגעת בשאר הקוד.
 
-- Android Studio (recent stable version) or the Android SDK command-line tools
-- JDK 17
-- Android SDK with platform **35** installed
-- Android device or emulator running **Android 8.0 (API 26)** or later
+---
 
-## Getting started
+## 12. מגבלות ידועות
 
-1. Clone the repository:
+- **לא נבדק על מכשיר אמיתי.** הקוד נבנה ועבר את כל בדיקות היחידה, אבל ההתנהגות בתוך האפליקציות עצמן לא נבדקה.
+- **קריאת המסך תלויה במבנה של כל אפליקציה.** וואטסאפ, טלגרם ואינסטגרם משנות את המבנה בעדכונים. אם הזיהוי מפספס או מתבלבל בין הצדדים, נסה את המתג "SafeKeys מתבלבלת..." תחת "מתקדם". שכבת ההתראות תמשיך לעבוד בכל מקרה.
+- **זיהוי מבוסס כללים** מפספס ניסוחים יצירתיים ולפעמים מתריע על משפטים תמימים. המילון הוא נקודת התחלה ומומלץ לעבור עליו.
+- **הודעות בתוך קבוצות** מזוהות לפי שם הקבוצה ולא לפי השולח.
+- **תמונות, הודעות קוליות וסרטונים** לא נבדקים, רק טקסט.
+- **בזמן מצב פרטי** גם מצבי סכנה לא מזוהים.
+- **SDK 36** לא מותקן, ולכן הפרויקט בנוי על SDK 35. האפליקציה רצה על Android 16 בלי בעיה.
 
-   ```bash
-   git clone https://github.com/shirel1233/SafeKeys.git
-   cd SafeKeys
-   ```
+---
 
-2. Create a `local.properties` file in the project root that points to your SDK. Android Studio creates this file automatically. The file is git-ignored and must not be committed:
+## 13. פתרון תקלות
 
-   ```properties
-   sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
-   ```
-
-3. Open the `SafeKeys` folder in Android Studio and let Gradle sync, or build from the command line:
-
-   ```bash
-   ./gradlew assembleDebug
-   ```
-
-   On Windows, use `gradlew.bat assembleDebug`.
-
-4. Install the debug build on a device, then open SafeKeys and follow the setup checklist to enable the keyboard, notification access, and accessibility service.
-
-## Testing
-
-Unit tests live in `app/src/test/java/app/safekeys/` and cover the detection rules, text normalisation, monitoring rules, the alert policy, and chat-screen parsing.
-
-```bash
-./gradlew test
-```
-
-To run the tests of the debug variant only:
-
-```bash
-./gradlew testDebugUnitTest
-```
-
-## Configuration notes
-
-- The application ID is `app.safekeys`, `minSdk` is 26, `targetSdk` and `compileSdk` are 35.
-- The current version is `0.5.0` (`versionCode` 5), set in `app/build.gradle.kts`.
-- Lint is configured to skip the `GradleDependency` check until SDK 36 is installed.
-- Release builds currently have minification disabled (`isMinifyEnabled = false`).
-
-## Limitations
-
-- Detection is rule-based and will not catch every harmful message. It is a safety aid, not a replacement for talking with a trusted adult or contacting the relevant authorities.
-- Reading on-screen content depends on each messaging app's accessibility tree and may change with app updates.
-- Some Android vendors restrict notification and accessibility access for sideloaded apps.
-
-## Contributing
-
-1. Fork the repository and create a feature branch.
-2. Keep changes covered by unit tests where possible.
-3. Run `./gradlew test` before opening a pull request.
-4. Never add code that sends message content off the device or adds the `INTERNET` permission without a documented, reviewed reason.
-
-## License
-
-No license has been chosen yet. Until one is added, all rights are reserved by the author.
+| בעיה | פתרון |
+|---|---|
+| המתג של הנגישות אפור | צריך לאשר "הגדרות מוגבלות" (סעיף 7, שלב 4) |
+| אין התראות בכלל | לבדוק את שלבים 2 ו-3, את מסך הפרטיות, שמצב פרטי כבוי, ושהאפליקציה מסומנת בהגדרות |
+| מסך הסכנה לא נפתח בטלפון נעול | הרשאת התראות במסך מלא (סעיף 7, שלב 5) |
+| יותר מדי התראות | לבחור "פחות התראות", או להשתיק את השיחה |
+| מעט מדי התראות | לבחור "יותר התראות", או להוסיף מילים למילון |
+| המקלדת לא מציגה אזהרה | לוודא שבחרת במקלדת SafeKeys ושהשכבה מופעלת. בשדה סיסמה, מספר או אימייל היא לא בודקת בכוונה. |
+| השירות הפסיק לעבוד | יש טלפונים שסוגרים שירותים ברקע: הגדרות ← אפליקציות ← SafeKeys ← סוללה ← **ללא הגבלה** |
+| `adb` לא מוצא את הטלפון | לבדוק שהכבל מעביר נתונים, לאשר "Allow USB debugging", ולהריץ `adb devices` |

@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.safekeys.alerts.AlertActivity
+import app.safekeys.alerts.DangerActivity
 import app.safekeys.detection.Severity
 import app.safekeys.notifications.AlertNotifier
 import app.safekeys.notifications.ConversationInfo
@@ -57,9 +58,12 @@ class ChatOverlay(private val service: AccessibilityService) {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
 
-        val section = if (info.severity == Severity.HIGH) AlertActivity.SECTION_HELP else AlertActivity.SECTION_REPLIES
-        banner.addView(pill(if (info.severity == Severity.HIGH) "עזרה" else "תגובות") {
-            openAlertScreen(info.conversationId, section)
+        banner.addView(pill(if (info.severity == Severity.HIGH) "עזרה" else "מה לעשות?") {
+            if (info.severity == Severity.HIGH) {
+                service.startActivity(DangerActivity.intent(service, info.categories, info.conversationId))
+            } else {
+                openAlertScreen(info.conversationId, AlertActivity.SECTION_OVERVIEW)
+            }
             hide()
         })
         banner.addView(pill("✕") { hide() })
@@ -124,10 +128,11 @@ class ChatOverlay(private val service: AccessibilityService) {
         )
     }
 
+    /** App palette: the more serious, the stronger the color. All are readable with white text. */
     private fun colorFor(severity: Severity): Int = when (severity) {
-        Severity.HIGH -> Color.parseColor("#B3261E")
-        Severity.MEDIUM -> Color.parseColor("#9A5B13")
-        else -> Color.parseColor("#4A4A55")
+        Severity.HIGH -> Color.parseColor("#532340")
+        Severity.MEDIUM -> Color.parseColor("#642B87")
+        else -> Color.parseColor("#59465F")
     }
 
     private fun dp(v: Int): Int =

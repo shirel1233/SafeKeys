@@ -18,6 +18,9 @@ import app.safekeys.detection.Severity
 
 /** Builds one SafeKeys notification per conversation. */
 object AlertNotifier {
+    /** Same purple as the app screens. */
+    const val BRAND_COLOR = 0xFF642B87.toInt()
+
     const val CHANNEL_QUIET = "safekeys_quiet"
     const val CHANNEL_ALERT = "safekeys_alerts"
 
@@ -76,10 +79,15 @@ object AlertNotifier {
             .setSilent(!loud)
             .setAutoCancel(true)
             .setNumber(info.count)
-            .setContentIntent(screenIntent(context, info.conversationId, AlertActivity.SECTION_OVERVIEW, id))
-            .addAction(0, "תגובות מוצעות",
+            .setColor(BRAND_COLOR)
+            // Danger opens the help screen itself; anything else opens the short overview.
+            .setContentIntent(
+                if (info.severity == Severity.HIGH) dangerIntent(context, info, id)
+                else screenIntent(context, info.conversationId, AlertActivity.SECTION_OVERVIEW, id),
+            )
+            .addAction(0, "מה לענות",
                 screenIntent(context, info.conversationId, AlertActivity.SECTION_REPLIES, id))
-            .addAction(0, "שמירת ראיה",
+            .addAction(0, "לשמור הוכחה",
                 screenIntent(context, info.conversationId, AlertActivity.SECTION_EVIDENCE, id))
 
         if (info.severity == Severity.HIGH) {
@@ -89,7 +97,7 @@ object AlertNotifier {
                 builder.setFullScreenIntent(help, true)
             }
         } else {
-            builder.addAction(0, "השתקת התראות לשיחה", muteIntent(context, info.conversationId, id))
+            builder.addAction(0, "להשתיק", muteIntent(context, info.conversationId, id))
         }
 
         try {

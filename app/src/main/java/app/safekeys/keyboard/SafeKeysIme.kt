@@ -347,8 +347,8 @@ class SafeKeysIme : InputMethodService() {
 
         val selfHarm = Category.SELF_HARM in detection.categories
         message.text = when {
-            selfHarm -> "נראה שאתה עובר רגע קשה. אתה לא לבד, ואפשר לדבר עם מישהו עכשיו."
-            Category.SEXUAL in detection.categories -> "בטוח שאתה רוצה לשלוח? הודעה כזו עלולה לפגוע במישהו."
+            selfHarm -> "נראה שאת עוברת רגע קשה. את לא לבד, ואפשר לדבר עם מישהו עכשיו."
+            Category.SEXUAL in detection.categories -> "בטוחה שאת רוצה לשלוח? הודעה כזו עלולה לפגוע במישהו."
             else -> SpannableString("✦ רוצה לנסח אחרת?").apply {
                 setSpan(ForegroundColorSpan(COLOR_ACCENT), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
@@ -451,14 +451,15 @@ class SafeKeysIme : InputMethodService() {
             InputType.TYPE_TEXT_VARIATION_URI,
         )
 
-        private val COLOR_BG = Color.parseColor("#FAEDF2")
-        private val COLOR_STRIP = Color.parseColor("#FAEDF2")
-        private val COLOR_KEY = Color.parseColor("#FFFCF8")
-        private val COLOR_KEY_ACTION = Color.parseColor("#F9E5EE")
-        private val COLOR_KEY_TEXT = Color.parseColor("#52132F")
-        private val COLOR_ACCENT = Color.parseColor("#AD4671")
-        private val COLOR_CHIP = Color.parseColor("#FFF9F8")
+        // Home-screen palette (see SafeKeysUi.kt): lilac containers, pink strip, purple accent.
+        private val COLOR_BG = Color.parseColor("#F0E5FC")
+        private val COLOR_STRIP = Color.parseColor("#FCE4EF")
+        private val COLOR_KEY = Color.parseColor("#FFFFFF")
+        private val COLOR_KEY_ACTION = Color.parseColor("#F0E5FC")
+        private val COLOR_KEY_TEXT = Color.parseColor("#302139")
+        private val COLOR_ACCENT = Color.parseColor("#642B87")
+        private val COLOR_CHIP = Color.parseColor("#FFFFFF")
         private val COLOR_HELP = COLOR_ACCENT
-        private val COLOR_PRESS = Color.parseColor("#33AD4671")
+        private val COLOR_PRESS = Color.parseColor("#33642B87")
     }
 }

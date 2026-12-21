@@ -48,16 +48,16 @@ fun IncognitoCard() {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = if (on) CardDefaults.cardColors(containerColor = Color(0xFF2B2B33), contentColor = Color.White)
+        colors = if (on) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White)
         else CardDefaults.cardColors(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("מצב Incognito", fontWeight = FontWeight.Bold)
+            Text("מצב פרטי", fontWeight = FontWeight.Bold)
             if (on) {
-                Text("הניטור מושהה ${Incognito.untilText(s.incognitoUntil)}. המקלדת וההתראות לא מנתחות כלום.")
-                Button(onClick = { Incognito.stop(context) }) { Text("חזור לניטור") }
+                Text("הבדיקה מושהית ${Incognito.untilText(s.incognitoUntil)}. SafeKeys לא בודקת כלום.")
+                Button(onClick = { Incognito.stop(context) }) { Text("להפעיל שוב") }
             } else {
-                Text("משהה את כל הניטור לזמן קצר. אפשר גם מהלחצן בהגדרות המהירות (Quick Settings).")
+                Text("רוצה הפסקה? SafeKeys תפסיק לבדוק הודעות לזמן שתבחרי.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((label, duration) in Incognito.DURATIONS) {
                         OutlinedButton(onClick = { Incognito.start(context, duration) }) { Text(label) }
@@ -65,7 +65,7 @@ fun IncognitoCard() {
                 }
             }
             Text(
-                "במצב Incognito גם מצבי סכנה לא יזוהו.",
+                "שימי לב: במצב פרטי לא תקבלי התראה גם במצבי סכנה.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }

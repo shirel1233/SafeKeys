@@ -1,0 +1,144 @@
+package app.safekeys.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+
+/** The one palette of the app, taken from the home screen. Every screen uses it through [SafeKeysTheme]. */
+private val SafeKeysColors = lightColorScheme(
+    primary = Color(0xFF642B87),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFF0E5FC),
+    onPrimaryContainer = Color(0xFF302139),
+    secondaryContainer = Color(0xFFFCE4EF),
+    onSecondaryContainer = Color(0xFF532340),
+    background = Color(0xFFFBF7FF),
+    onBackground = Color(0xFF302139),
+    surface = Color.White,
+    onSurface = Color(0xFF302139),
+    surfaceVariant = Color.White,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color.White,
+    onSurfaceVariant = Color(0xFF59465F),
+    outline = Color(0xFF806986),
+)
+
+/** Colors, fonts, right-to-left layout and background shared by all screens. */
+@Composable
+fun SafeKeysTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = SafeKeysColors,
+        shapes = MaterialTheme.shapes.copy(medium = RoundedCornerShape(18.dp)),
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, content = content)
+        }
+    }
+}
+
+/** Page frame: title, optional subtitle, then the content, scrolling when it does not fit. */
+@Composable
+fun SafeScreen(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyLarge)
+        }
+        content()
+    }
+}
+
+/** The lilac card that opens a page. */
+@Composable
+fun HeroCard(title: String, content: @Composable ColumnScope.() -> Unit = {}) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            content()
+        }
+    }
+}
+
+/** A white card with an optional title. */
+@Composable
+fun InfoCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (title != null) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            content()
+        }
+    }
+}
+
+/** Full-width action. [main] marks the one recommended choice on a page. */
+@Composable
+fun BigButton(label: String, main: Boolean = false, onClick: () -> Unit) {
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    if (main) {
+        Button(onClick = onClick, modifier = modifier) { BigLabel(label) }
+    } else {
+        OutlinedButton(onClick = onClick, modifier = modifier) { BigLabel(label) }
+    }
+}
+
+@Composable
+private fun BigLabel(label: String) =
+    Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+
+@Composable
+fun QuietButton(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label) }
+}

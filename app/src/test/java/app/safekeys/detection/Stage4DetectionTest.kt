@@ -145,7 +145,7 @@ class DangerGuideTest {
     }
 
     @Test fun outgoingSelfHarm_speaksToTheUser() =
-        assertEquals("אתה לא לבד", DangerGuide.forCategories(setOf(Category.SELF_HARM), outgoing = true).title)
+        assertEquals("את לא לבד", DangerGuide.forCategories(setOf(Category.SELF_HARM), outgoing = true).title)
 
     @Test fun everyCategoryHasHelpAndSteps() {
         for (cat in Category.values()) {
