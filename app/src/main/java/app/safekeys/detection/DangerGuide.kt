@@ -100,7 +100,11 @@ object Escalation {
      * The user may raise the threshold to get fewer alerts, but danger (HIGH) is never
      * hidden by it: HIGH always uses at most the default threshold.
      */
-    fun effectiveThreshold(detection: Detection, userThreshold: Float): Float =
-        if (detection.severity == Severity.HIGH) minOf(userThreshold, RuleClassifier.DEFAULT_THRESHOLD)
-        else userThreshold
+    fun effectiveThreshold(detection: Detection, userThreshold: Float): Float = when {
+        detection.severity == Severity.HIGH -> minOf(userThreshold, RuleClassifier.DEFAULT_THRESHOLD)
+        // The server already decided MEDIUM for scores 0.4 to 0.79. The sensitivity setting only raises the bar.
+        detection.fromServer && detection.severity == Severity.MEDIUM ->
+            minOf(userThreshold, ServerMerge.MEDIUM_MIN_SCORE)
+        else -> userThreshold
+    }
 }

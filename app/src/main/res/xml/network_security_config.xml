@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cleartext (plain HTTP) is blocked everywhere by default.
+    It is allowed only for the local addresses used in debug builds:
+    - localhost: a phone over USB with `adb reverse tcp:8000 tcp:8000`
+    - 10.0.2.2: the Android emulator's view of the host computer
+    Release builds use HTTPS only.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

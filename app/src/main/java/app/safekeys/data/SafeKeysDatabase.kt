@@ -61,7 +61,7 @@ abstract class SafeKeysDao {
 
 @Database(
     entities = [AppSettings::class, MutedConversation::class, DailyStat::class, TrustedAdult::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class SafeKeysDatabase : RoomDatabase() {
@@ -69,6 +69,13 @@ abstract class SafeKeysDatabase : RoomDatabase() {
 
     companion object {
         /** Version 2 adds the trusted adults; settings and statistics are kept. */
+        /** Version 3 adds the opt-in switch for server analysis. Existing settings keep it off. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `settings` ADD COLUMN `serverAnalysisEnabled` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

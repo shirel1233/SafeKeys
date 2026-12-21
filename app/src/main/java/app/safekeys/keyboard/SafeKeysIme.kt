@@ -20,6 +20,13 @@ import android.inputmethodservice.InputMethodService
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.safekeys.alerts.DangerActivity
 import app.safekeys.alerts.HelpActions
 import app.safekeys.data.AppState
@@ -49,6 +56,10 @@ class SafeKeysIme : InputMethodService() {
     private var shift = false
     private var symbolPage = 0
     private var dismissed = false
+
+    /** Local rules only, run off the UI thread. Keyboard text never goes to the server. */
+    private val analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var analysisJob: Job? = null
 
     private var keysContainer: LinearLayout? = null
     private var warningStrip: LinearLayout? = null
@@ -138,7 +149,13 @@ class SafeKeysIme : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        analysisJob?.cancel()
         hideWarning()
+    }
+
+    override fun onDestroy() {
+        analysisScope.cancel()
+        super.onDestroy()
     }
 
     /** Never go full-screen: the strip must stay above the keys. */
@@ -328,15 +345,21 @@ class SafeKeysIme : InputMethodService() {
         if (before.last().isSentenceEnd()) dismissed = false
 
         val sentence = currentSentence(before)
-        val detection = ClassifierProvider.get(this).classify(sentence)
-        val threshold = Escalation.effectiveThreshold(detection, settings.threshold)
-        if (!dismissed && detection.isAlert(threshold)) {
-            if (warningStrip?.visibility != View.VISIBLE) {
-                AppState.recordAlert(StatSource.KEYBOARD, detection.severity)
+        // A newer sentence cancels the older analysis, so a stale warning never shows.
+        analysisJob?.cancel()
+        analysisJob = analysisScope.launch {
+            val detection = withContext(Dispatchers.Default) {
+                ClassifierProvider.get(this@SafeKeysIme).classify(sentence)
             }
-            showWarning(detection)
-        } else {
-            hideWarning()
+            val threshold = Escalation.effectiveThreshold(detection, settings.threshold)
+            if (!dismissed && detection.isAlert(threshold)) {
+                if (warningStrip?.visibility != View.VISIBLE) {
+                    AppState.recordAlert(StatSource.KEYBOARD, detection.severity)
+                }
+                showWarning(detection)
+            } else {
+                hideWarning()
+            }
         }
     }
 

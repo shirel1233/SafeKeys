@@ -8,6 +8,12 @@ import app.safekeys.data.MonitoringRules
 import app.safekeys.data.StatSource
 import app.safekeys.detection.ClassifierProvider
 import app.safekeys.detection.Escalation
+import app.safekeys.detection.HybridClassifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Checks the newest message in notifications from monitored apps.
@@ -16,6 +22,7 @@ import app.safekeys.detection.Escalation
 class NotificationMonitorService : NotificationListenerService() {
 
     private val seen = LinkedHashSet<Int>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
@@ -30,33 +37,50 @@ class NotificationMonitorService : NotificationListenerService() {
         val message = IncomingMessageExtractor.extract(sbn) ?: return
         if (!rememberFingerprint(message.fingerprint)) return
 
-        val detection = ClassifierProvider.get(this).classify(message.text)
         val conversationId = ConversationIds.of(message.conversationKey)
-        val now = System.currentTimeMillis()
-        val decision = Alerts.policy(this).evaluate(conversationId, detection, now)
-        if (!decision.show) return
+        val openIntent = sbn.notification.contentIntent
+        scope.launch {
+            // Local result at once for HIGH; otherwise the server answer (or the local one after a short wait).
+            val outcome = ClassifierProvider.hybrid(this@NotificationMonitorService).analyzeIncoming(
+                HybridClassifier.Incoming(message.text, conversationId, Layer.NOTIFICATIONS, appKey),
+            )
+            if (outcome.skipped) return@launch
 
-        val info = ConversationInfo(
-            conversationId = conversationId,
-            packageName = message.packageName,
-            appLabel = appLabel,
-            sender = message.sender,
-            severity = decision.severity,
-            categories = detection.categories +
-                    (ConversationRegistry.get(conversationId)?.categories ?: emptySet()),
-            count = decision.count,
-            lastFlaggedAt = now,
-            openConversation = sbn.notification.contentIntent,
-        )
-        ConversationRegistry.put(info)
-        AppState.recordAlert(StatSource.NOTIFICATIONS, detection.severity)
-        AlertNotifier.show(
-            this,
-            info,
-            loud = decision.loud,
-            fullScreen = Escalation.isUrgent(detection),
-            latestCategories = detection.categories,
-        )
+            val detection = outcome.detection
+            val now = System.currentTimeMillis()
+            val decision = Alerts.policy(this@NotificationMonitorService).evaluate(conversationId, detection, now)
+            if (!decision.show) return@launch
+
+            val info = ConversationInfo(
+                conversationId = conversationId,
+                packageName = message.packageName,
+                appLabel = appLabel,
+                sender = message.sender,
+                severity = decision.severity,
+                categories = detection.categories +
+                        (ConversationRegistry.get(conversationId)?.categories ?: emptySet()),
+                count = decision.count,
+                lastFlaggedAt = now,
+                openConversation = openIntent,
+                suggestions = detection.suggestions,
+                escalated = detection.escalation,
+            )
+            ConversationRegistry.put(info)
+            AppState.recordAlert(StatSource.NOTIFICATIONS, detection.severity)
+            AlertNotifier.show(
+                this@NotificationMonitorService,
+                info,
+                // An escalated MEDIUM is louder, but it is not an emergency.
+                loud = decision.loud || detection.escalation,
+                fullScreen = Escalation.isUrgent(detection),
+                latestCategories = detection.categories,
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     private fun rememberFingerprint(fp: Int): Boolean {

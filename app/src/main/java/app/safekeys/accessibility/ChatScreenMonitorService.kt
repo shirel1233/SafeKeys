@@ -14,6 +14,7 @@ import app.safekeys.data.MonitoringRules
 import app.safekeys.data.StatSource
 import app.safekeys.detection.ClassifierProvider
 import app.safekeys.detection.Escalation
+import app.safekeys.detection.HybridClassifier
 import app.safekeys.detection.Severity
 import app.safekeys.notifications.AlertNotifier
 import app.safekeys.notifications.Alerts
@@ -117,46 +118,86 @@ class ChatScreenMonitorService : AccessibilityService() {
         val now = System.currentTimeMillis()
         val fresh = tracker.process(conversationId, chat.messages, snapshot.height, now)
 
+        val appKey = MonitoredApps.appKey(this, pkg) ?: return
         for (message in fresh) {
-            val detection = ClassifierProvider.get(this).classify(message.text)
-            val decision = Alerts.policy(this).evaluate(conversationId, detection, now)
-            if (!decision.show) continue
-
-            val previous = ConversationRegistry.get(conversationId)
-            val info = ConversationInfo(
-                conversationId = conversationId,
-                packageName = pkg,
-                appLabel = appLabel,
-                sender = chat.title,
-                severity = decision.severity,
-                categories = detection.categories + (previous?.categories ?: emptySet()),
-                count = decision.count,
-                lastFlaggedAt = now,
-                openConversation = previous?.openConversation,
-            )
-            ConversationRegistry.put(info)
-            AppState.recordAlert(StatSource.SCREEN, detection.severity)
-
-            if (decision.loud && Escalation.isUrgent(detection)) {
-                // Danger: open the full-screen help right away (accessibility services may
-                // start activities). The notification stays as a quiet record with actions.
-                overlay.hide()
-                AlertNotifier.show(this, info, loud = false)
-                startActivity(DangerActivity.intent(this, info.categories, conversationId))
-                continue
+            // Each message is decided on its own; a slow server answer does not hold up the others.
+            scope.launch {
+                handleIncoming(
+                    IncomingScreenMessage(
+                        text = message.text,
+                        conversationId = conversationId,
+                        packageName = pkg,
+                        appKey = appKey,
+                        appLabel = appLabel,
+                        sender = chat.title,
+                        overlayEnabled = settings.overlayEnabled,
+                    ),
+                )
             }
-
-            if (!settings.overlayEnabled) {
-                // No banner: the notification is the alert.
-                AlertNotifier.show(this, info, loud = decision.loud)
-                continue
-            }
-
-            // The chat is open, so the overlay is the main alert. The notification is updated
-            // quietly to keep the action buttons, and only HIGH also makes sound.
-            AlertNotifier.show(this, info, loud = decision.loud && decision.severity == Severity.HIGH)
-            if (decision.loud) overlay.show(info)
         }
+    }
+
+    private class IncomingScreenMessage(
+        val text: String,
+        val conversationId: String,
+        val packageName: String,
+        val appKey: String,
+        val appLabel: String,
+        val sender: String,
+        val overlayEnabled: Boolean,
+    )
+
+    private suspend fun handleIncoming(message: IncomingScreenMessage) {
+        val outcome = ClassifierProvider.hybrid(this).analyzeIncoming(
+            HybridClassifier.Incoming(message.text, message.conversationId, Layer.SCREEN, message.appKey),
+        )
+        if (outcome.skipped) return
+        if (!isActiveFor(message.packageName)) return
+
+        val detection = outcome.detection
+        val now = System.currentTimeMillis()
+        val decision = Alerts.policy(this).evaluate(message.conversationId, detection, now)
+        if (!decision.show) return
+
+        val previous = ConversationRegistry.get(message.conversationId)
+        val info = ConversationInfo(
+            conversationId = message.conversationId,
+            packageName = message.packageName,
+            appLabel = message.appLabel,
+            sender = message.sender,
+            severity = decision.severity,
+            categories = detection.categories + (previous?.categories ?: emptySet()),
+            count = decision.count,
+            lastFlaggedAt = now,
+            openConversation = previous?.openConversation,
+            suggestions = detection.suggestions,
+            escalated = detection.escalation,
+        )
+        ConversationRegistry.put(info)
+        AppState.recordAlert(StatSource.SCREEN, detection.severity)
+        // An escalated MEDIUM is louder, but it is not an emergency.
+        val loud = decision.loud || detection.escalation
+
+        if (loud && Escalation.isUrgent(detection)) {
+            // Danger: open the full-screen help right away (accessibility services may
+            // start activities). The notification stays as a quiet record with actions.
+            overlay.hide()
+            AlertNotifier.show(this, info, loud = false)
+            startActivity(DangerActivity.intent(this, info.categories, message.conversationId))
+            return
+        }
+
+        if (!message.overlayEnabled) {
+            // No banner: the notification is the alert.
+            AlertNotifier.show(this, info, loud = loud)
+            return
+        }
+
+        // The chat is open, so the overlay is the main alert. The notification is updated
+        // quietly to keep the action buttons, and only HIGH also makes sound.
+        AlertNotifier.show(this, info, loud = loud && decision.severity == Severity.HIGH)
+        // A late answer may arrive after the user left the chat: then only the notification is kept.
+        if (loud && rootInActiveWindow?.packageName?.toString() == message.packageName) overlay.show(info)
     }
 
     override fun onInterrupt() {

@@ -6,7 +6,7 @@ enum class Layer { KEYBOARD, NOTIFICATIONS, SCREEN }
 /** Pure rules (unit-tested) for whether a layer may analyse text right now. */
 object MonitoringRules {
     /** Bump when the consent screen text changes in a meaningful way. */
-    const val CONSENT_VERSION = 1
+    const val CONSENT_VERSION = 2
 
     fun hasConsent(s: AppSettings): Boolean = s.consentVersion >= CONSENT_VERSION
 

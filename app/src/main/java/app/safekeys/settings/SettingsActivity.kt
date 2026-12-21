@@ -7,17 +7,22 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -37,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.safekeys.BuildConfig
 import app.safekeys.alerts.openTrustedAdults
 import app.safekeys.data.AppSettings
 import app.safekeys.data.AppState
@@ -46,6 +52,8 @@ import app.safekeys.data.SensitivityLevel
 import app.safekeys.data.StatSource
 import app.safekeys.detection.ClassifierProvider
 import app.safekeys.detection.Severity
+import app.safekeys.network.ServerConfig
+import app.safekeys.network.ServerStatus
 import app.safekeys.ui.InfoCard
 import app.safekeys.ui.SafeKeysTheme
 import app.safekeys.ui.SafeScreen
@@ -126,8 +134,28 @@ private fun SettingsScreen() {
 
         StatsSection()
 
+        Section("שליחה לשרת לניתוח", if (s.serverAnalysisEnabled) "פעיל" else "כבוי") {
+            SwitchRow(
+                "לשלוח הודעות נכנסות לניתוח בשרת",
+                "רק הודעות נכנסות, אחרי הסרת פרטים מזהים. הטקסט לא נשמר בדיסק. אפשר לכבות בכל זמן.",
+                s.serverAnalysisEnabled,
+            ) { v ->
+                if (v) {
+                    // Turning it on always goes through the explicit consent step.
+                    context.startActivity(
+                        Intent(context, ConsentActivity::class.java)
+                            .putExtra(ConsentActivity.EXTRA_SERVER_PAGE, true),
+                    )
+                } else {
+                    AppState.update { it.copy(serverAnalysisEnabled = false) }
+                    ClassifierProvider.hybrid(context).resetAllKnown()
+                }
+            }
+            ServerStatusLine(context, enabled = s.serverAnalysisEnabled)
+        }
+
         Section("פרטיות", "מה נשמר ומה לא") {
-            Text("ההודעות שלך לא נשמרות ולא נשלחות. ל-SafeKeys אין גישה לאינטרנט.")
+            Text("הבדיקה הבסיסית נעשית במכשיר. הטקסט של ההודעות לא נשמר במכשיר בתוך SafeKeys. ההרשאה לאינטרנט משמשת רק לשליחה לשרת הניתוח, ובלי הפעלת השליחה לא נשלח כלום.")
             OutlinedButton(onClick = {
                 context.startActivity(Intent(context, ConsentActivity::class.java))
             }) { Text("מה SafeKeys קוראת ושומרת") }
@@ -264,6 +292,61 @@ private fun SwitchRow(
         }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
+}
+
+/** Honest status only: no message data. Long-press (debug builds only) opens the server address dialog. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ServerStatusLine(context: Context, enabled: Boolean) {
+    val state by ServerStatus.state.collectAsState()
+    var showDebug by remember { mutableStateOf(false) }
+    val text = when {
+        !enabled -> "שליחה לשרת כבויה: הכל נבדק במכשיר."
+        state == ServerStatus.State.CONNECTED -> "השרת מחובר."
+        else -> "מצב מקומי: השרת לא זמין, הבדיקה נעשית במכשיר."
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.combinedClickable(
+            onClick = {},
+            onLongClick = { if (BuildConfig.DEBUG) showDebug = true },
+        ),
+    )
+    if (showDebug) DebugServerDialog(context) { showDebug = false }
+}
+
+@Composable
+private fun DebugServerDialog(context: Context, onDismiss: () -> Unit) {
+    var url by remember { mutableStateOf(ServerConfig.debugOverride(context) ?: BuildConfig.SERVER_BASE_URL) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("כתובת השרת (לבדיקה בלבד)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("בטלפון דרך USB: http://localhost:8000 (עם adb reverse). באמולטור: http://10.0.2.2:8000")
+                OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (ServerConfig.validateBaseUrl(url, debugBuild = true) == null) {
+                    Toast.makeText(context, "כתובת לא תקינה", Toast.LENGTH_SHORT).show()
+                    return@TextButton
+                }
+                ServerConfig.setDebugOverride(context, url)
+                ClassifierProvider.refreshServer()
+                onDismiss()
+            }) { Text("שמירה") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                ServerConfig.setDebugOverride(context, null)
+                ClassifierProvider.refreshServer()
+                onDismiss()
+            }) { Text("איפוס") }
+        },
+    )
 }
 
 @Composable

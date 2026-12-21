@@ -16,6 +16,10 @@ data class ConversationInfo(
     val lastFlaggedAt: Long,
     /** The original app's "open chat" intent, so the user can jump back to the conversation. */
     val openConversation: PendingIntent?,
+    /** Server suggestions (Hebrew, as returned), in memory only. Empty for local results. */
+    val suggestions: List<String> = emptyList(),
+    /** The server saw the same kind of message repeatedly: shown as one extra line. */
+    val escalated: Boolean = false,
 )
 
 /**

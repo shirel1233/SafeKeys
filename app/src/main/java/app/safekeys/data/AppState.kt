@@ -42,7 +42,7 @@ object AppState {
         if (initialized) return
         val app = context.applicationContext
         val db = Room.databaseBuilder(app, SafeKeysDatabase::class.java, DB_NAME)
-            .addMigrations(SafeKeysDatabase.MIGRATION_1_2)
+            .addMigrations(SafeKeysDatabase.MIGRATION_1_2, SafeKeysDatabase.MIGRATION_2_3)
             .build()
         dao = db.dao()
 

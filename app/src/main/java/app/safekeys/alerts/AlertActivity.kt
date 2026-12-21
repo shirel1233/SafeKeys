@@ -123,6 +123,7 @@ private fun OverviewPage(info: ConversationInfo?, advice: IncomingAdvice, onOpen
             HeroCard(advice.headline) {
                 Text("מ-${info.sender} ב${info.appLabel}")
                 if (info.count > 1) Text("${info.count} הודעות כאלה ב-10 הדקות האחרונות")
+                if (info.escalated) Text("זה ממשיך לקרות כבר כמה פעמים. זו לא סכנה מיידית, ואפשר לספר על זה למבוגר שאת סומכת עליו.")
             }
             advice.tips.firstOrNull()?.let { Text(it) }
         }
@@ -144,6 +145,16 @@ private fun RepliesPage(
 ) {
     val context = LocalContext.current
     SafeScreen("מה אפשר לענות?", "בחרי תשובה. היא תועתק, ואת מחליטה אם לשלוח.") {
+        // Server suggestions come first, exactly as returned. They are shown only in the reply list.
+        info?.suggestions.orEmpty().forEachIndexed { index, text ->
+            InfoCard("ניסוח ${index + 1}") {
+                Text("\"$text\"")
+                BigButton(if (info != null) "להעתיק ולפתוח את השיחה" else "להעתיק") {
+                    HelpActions.copy(context, text)
+                    if (info != null) HelpActions.openConversation(context, info)
+                }
+            }
+        }
         advice.replies.forEach { reply ->
             InfoCard(reply.title) {
                 if (reply.kind == ReplyKind.IGNORE) {

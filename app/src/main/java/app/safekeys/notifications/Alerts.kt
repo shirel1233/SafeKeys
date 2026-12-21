@@ -2,6 +2,7 @@ package app.safekeys.notifications
 
 import android.content.Context
 import app.safekeys.data.AppState
+import app.safekeys.detection.ClassifierProvider
 
 /** Process-wide alert policy, shared by the listener and (in stage 3) the accessibility service. */
 object Alerts {
@@ -24,5 +25,7 @@ object Alerts {
         MutedConversations.mute(context, conversationId)
         policy(context).reset(conversationId)
         AlertNotifier.cancel(context, conversationId)
+        // A muted conversation must not keep server memory either.
+        ClassifierProvider.hybrid(context).resetConversation(conversationId)
     }
 }

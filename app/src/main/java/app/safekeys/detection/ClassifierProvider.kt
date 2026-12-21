@@ -1,6 +1,10 @@
 package app.safekeys.detection
 
 import android.content.Context
+import app.safekeys.data.AppState
+import app.safekeys.network.ServerConfig
+import app.safekeys.network.ServerGate
+import app.safekeys.network.SafeKeysApiClient
 import java.io.File
 import java.io.IOException
 
@@ -21,7 +25,37 @@ object ClassifierProvider {
     @Volatile
     private var instance: RuleClassifier? = null
 
-    fun get(context: Context): AbuseClassifier = classifier(context)
+    @Volatile
+    private var hybridInstance: HybridClassifier? = null
+
+    /** The app's classifier: local rules plus the optional server. Keyboard code uses it only through [AbuseClassifier.classify]. */
+    fun get(context: Context): AbuseClassifier = hybrid(context)
+
+    /** Incoming-message layers call [HybridClassifier.analyzeIncoming] on this. */
+    fun hybrid(context: Context): HybridClassifier =
+        hybridInstance ?: synchronized(this) {
+            hybridInstance ?: createHybrid(context.applicationContext).also { hybridInstance = it }
+        }
+
+    /** Call after the server address or the consent changes, so the client is rebuilt with the new settings. */
+    fun refreshServer() {
+        synchronized(this) { hybridInstance = null }
+    }
+
+    private fun createHybrid(app: Context): HybridClassifier = HybridClassifier(
+        localProvider = { classifier(app) },
+        api = ServerConfig.baseUrl(app)?.let { SafeKeysApiClient(it) },
+        gate = { conversationId, layer, appKey ->
+            ServerGate.allowed(
+                settings = AppState.settings.value,
+                layer = layer,
+                appKey = appKey,
+                conversationId = conversationId,
+                now = System.currentTimeMillis(),
+                isMuted = { AppState.isMuted(it) },
+            )
+        },
+    )
 
     /** Number of dictionary entries currently loaded (for the settings screen). */
     fun entryCount(context: Context): Int = classifier(context).entryCount

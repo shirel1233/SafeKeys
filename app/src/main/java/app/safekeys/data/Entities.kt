@@ -1,5 +1,6 @@
 package app.safekeys.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -21,6 +22,12 @@ data class AppSettings(
     val incognitoUntil: Long = 0L,
     /** For chat apps whose language direction differs from the phone's. */
     val flipChatSides: Boolean = false,
+    /**
+     * Opt-in: incoming messages (never keyboard text) are sent, redacted, to the SafeKeys server for analysis.
+     * Off by default. Turning it off stops sending at once.
+     */
+    @ColumnInfo(defaultValue = "0")
+    val serverAnalysisEnabled: Boolean = false,
 ) {
     val monitoredAppSet: Set<String>
         get() = monitoredApps.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()

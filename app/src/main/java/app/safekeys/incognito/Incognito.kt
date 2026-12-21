@@ -1,5 +1,6 @@
 package app.safekeys.incognito
 
+import app.safekeys.detection.ClassifierProvider
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -39,6 +40,8 @@ object Incognito {
     fun start(context: Context, durationMs: Long?) {
         val until = MonitoringRules.incognitoEnd(System.currentTimeMillis(), durationMs)
         AppState.update { it.copy(incognitoUntil = until) }
+        // Incognito sends nothing, and the server forgets what it has for the known conversations.
+        ClassifierProvider.hybrid(context).resetAllKnown()
         showNotification(context, until, durationMs)
         refreshTile(context)
     }

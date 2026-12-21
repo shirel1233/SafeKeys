@@ -15,9 +15,19 @@ android {
         targetSdk = 35
         versionCode = 5
         versionName = "0.5.0"
+
+        // Server for the optional analysis (see network/). Release must be HTTPS.
+        // Placeholder until a real HTTPS host exists; until then release uses local mode only.
+        buildConfigField("String", "SERVER_BASE_URL", "\"https://safekeys-server.invalid\"")
     }
 
     buildTypes {
+        debug {
+            // USB: run `adb reverse tcp:8000 tcp:8000` and this reaches the laptop's uvicorn.
+            // Emulator: change it in Settings (debug builds only, long-press the server status line)
+            // to http://10.0.2.2:8000.
+            buildConfigField("String", "SERVER_BASE_URL", "\"http://localhost:8000\"")
+        }
         release {
             isMinifyEnabled = false
         }
@@ -34,6 +44,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -60,5 +71,11 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
+    // Network for the optional server analysis. OkHttp: timeouts, connection handling, MockWebServer in tests.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Gson: parses the small JSON responses. Reflection-free use (JsonParser) and no compiler plugin.
+    implementation("com.google.code.gson:gson:2.11.0")
+
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

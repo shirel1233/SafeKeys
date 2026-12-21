@@ -424,7 +424,7 @@
 
 | # | בדיקה | איך | צפוי | ☐ |
 |---|---|---|---|---|
-| 13.1 | אין הרשאת אינטרנט | `adb shell dumpsys package app.safekeys \| findstr permission` | אין `android.permission.INTERNET` | ☐ |
+| 13.1 | הרשאת אינטרנט קיימת (לשרת הניתוח), והשליחה כבויה כברירת מחדל | `adb shell dumpsys package app.safekeys \| findstr permission` | מופיע `android.permission.INTERNET`. בלי הפעלת שליחה לשרת לא נשלח כלום (ראו סעיף 15) | ☐ |
 | 13.2 | אין תעבורת רשת | הגדרות ← אפליקציות ← SafeKeys ← שימוש בנתונים | 0 בייטים | ☐ |
 | 13.3 | אין טקסט במסד הנתונים | `adb shell run-as app.safekeys ls databases` (גרסת debug), ולהעתיק את הקובץ ולפתוח ב-DB Browser | אין שום משפט שנבדק. רק הגדרות, hash ומספרים | ☐ |
 | 13.4 | אין טקסט בקבצים אחרים | `adb shell run-as app.safekeys find . -type f` | אין קבצי לוג או מטמון עם טקסט | ☐ |
