@@ -54,6 +54,7 @@ import app.safekeys.detection.ClassifierProvider
 import app.safekeys.detection.Severity
 import app.safekeys.network.ServerConfig
 import app.safekeys.network.ServerStatus
+import app.safekeys.ui.BrandText
 import app.safekeys.ui.InfoCard
 import app.safekeys.ui.SafeKeysTheme
 import app.safekeys.ui.SafeScreen
@@ -155,10 +156,10 @@ private fun SettingsScreen() {
         }
 
         Section("פרטיות", "מה נשמר ומה לא") {
-            Text(PrivacyTexts.SETTINGS_PRIVACY)
+            BrandText(PrivacyTexts.SETTINGS_PRIVACY)
             OutlinedButton(onClick = {
                 context.startActivity(Intent(context, ConsentActivity::class.java))
-            }) { Text("מה SafeKeys קוראת ושומרת") }
+            }) { BrandText("מה SafeKeys קוראת ושומרת") }
         }
 
         Section("מתקדם", "רק אם משהו לא עובד כמו שצריך") {
@@ -194,7 +195,7 @@ private fun LevelRow(level: SensitivityLevel, selected: Boolean, onSelect: () ->
 }
 
 @Composable
-private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall)
+private fun Hint(text: String) = BrandText(text, style = MaterialTheme.typography.bodySmall)
 
 @Composable
 private fun StatsSection() {
@@ -259,7 +260,7 @@ private fun Section(title: String, summary: String, content: @Composable () -> U
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                BrandText(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Hint(summary)
             }
             Text(
@@ -287,7 +288,7 @@ private fun SwitchRow(
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = FontWeight.Bold)
+            BrandText(label, fontWeight = FontWeight.Bold)
             Hint(description)
         }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)

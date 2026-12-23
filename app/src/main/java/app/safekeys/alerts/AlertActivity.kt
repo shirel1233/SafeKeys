@@ -27,6 +27,7 @@ import app.safekeys.notifications.Alerts
 import app.safekeys.notifications.ConversationInfo
 import app.safekeys.notifications.ConversationRegistry
 import app.safekeys.ui.BigButton
+import app.safekeys.ui.BrandText
 import app.safekeys.ui.HeroCard
 import app.safekeys.ui.InfoCard
 import app.safekeys.ui.QuietButton
@@ -189,7 +190,7 @@ private fun EvidencePage(info: ConversationInfo?, onBack: () -> Unit) {
             BigButton("לפתוח את השיחה", main = true) { HelpActions.openConversation(context, info) }
             BigButton("להעתיק שם, אפליקציה ושעה") { HelpActions.copy(context, evidenceDetails(info)) }
         }
-        Text(
+        BrandText(
             "SafeKeys לא שומרת את ההודעות, ולכן צילום המסך הוא ההוכחה.",
             style = MaterialTheme.typography.bodySmall,
         )

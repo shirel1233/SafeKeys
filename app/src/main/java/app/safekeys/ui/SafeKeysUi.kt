@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -25,10 +26,69 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import app.safekeys.R
+
+/** English app name as shown on every screen. */
+const val APP_BRAND_NAME = "SafeKeys"
+
+/** Same typeface as the splash-screen title. */
+val BrandFontFamily = FontFamily(Font(R.font.fredoka_semibold))
+
+/** Marks every [APP_BRAND_NAME] occurrence with the splash font; surrounding text is unchanged. */
+fun brandAnnotated(text: String): AnnotatedString = buildAnnotatedString {
+    var start = 0
+    while (true) {
+        val index = text.indexOf(APP_BRAND_NAME, start)
+        if (index < 0) {
+            append(text.substring(start))
+            break
+        }
+        append(text.substring(start, index))
+        withStyle(SpanStyle(fontFamily = BrandFontFamily, fontWeight = FontWeight.SemiBold)) {
+            append(APP_BRAND_NAME)
+        }
+        start = index + APP_BRAND_NAME.length
+    }
+}
+
+/** [Text] that draws the English app name in the splash-screen font. */
+@Composable
+fun BrandText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    textAlign: TextAlign? = null,
+    overflow: TextOverflow = TextOverflow.Clip,
+    maxLines: Int = Int.MAX_VALUE,
+    style: TextStyle = LocalTextStyle.current,
+) {
+    Text(
+        text = brandAnnotated(text),
+        modifier = modifier,
+        color = color,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        textAlign = textAlign,
+        overflow = overflow,
+        maxLines = maxLines,
+        style = style,
+    )
+}
 
 /** The one palette of the app, taken from the home screen. Every screen uses it through [SafeKeysTheme]. */
 private val SafeKeysColors = lightColorScheme(
@@ -77,13 +137,13 @@ fun SafeScreen(title: String, subtitle: String? = null, content: @Composable Col
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
+            BrandText(
                 title,
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) BrandText(subtitle, style = MaterialTheme.typography.bodyLarge)
         }
         content()
     }
@@ -101,7 +161,7 @@ fun HeroCard(title: String, content: @Composable ColumnScope.() -> Unit = {}) {
         ),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            BrandText(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             content()
         }
     }
@@ -116,7 +176,7 @@ fun InfoCard(title: String? = null, content: @Composable ColumnScope.() -> Unit)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                BrandText(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             content()
         }
@@ -136,9 +196,9 @@ fun BigButton(label: String, main: Boolean = false, onClick: () -> Unit) {
 
 @Composable
 private fun BigLabel(label: String) =
-    Text(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    BrandText(label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
 
 @Composable
 fun QuietButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(label) }
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { BrandText(label) }
 }

@@ -60,6 +60,8 @@ import app.safekeys.notifications.ConversationInfo
 import app.safekeys.notifications.ConversationRegistry
 import app.safekeys.notifications.MutedConversations
 import app.safekeys.notifications.NotificationMonitorService
+import app.safekeys.ui.BrandFontFamily
+import app.safekeys.ui.BrandText
 import app.safekeys.ui.HeroCard
 import app.safekeys.ui.InfoCard
 import app.safekeys.ui.SafeKeysTheme
@@ -81,8 +83,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.offset
 class MainActivity : ComponentActivity() {
 
@@ -155,7 +155,7 @@ private fun SetupScreen(tick: Int) {
             },
         ) {
             if (showHome) {
-                Text("כשתקלידי עם SafeKeys, תוכלי לקבל הצעת ניסוח לפני השליחה.")
+                BrandText("כשתקלידי עם SafeKeys, תוכלי לקבל הצעת ניסוח לפני השליחה.")
             } else if (inSetup) {
                 Text("שלב $page מתוך ${requiredSteps.size}")
             }
@@ -163,10 +163,10 @@ private fun SetupScreen(tick: Int) {
         if (!hasConsent) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("SafeKeys לא בודקת כלום עד שתאשרי את מסך הפרטיות.", fontWeight = FontWeight.Bold)
+                    BrandText("SafeKeys לא בודקת כלום עד שתאשרי את מסך הפרטיות.", fontWeight = FontWeight.Bold)
                     Button(onClick = {
                         context.startActivity(Intent(context, ConsentActivity::class.java))
-                    }) { Text("מה SafeKeys קוראת ושומרת") }
+                    }) { BrandText("מה SafeKeys קוראת ושומרת") }
                 }
             }
         }
@@ -205,12 +205,12 @@ private fun SetupScreen(tick: Int) {
         ) {
             if (!keyboardOn) {
                 Button(onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }) {
-                    Text("הפעילי את SafeKeys")
+                    BrandText("הפעילי את SafeKeys")
                 }
             } else {
                 Button(onClick = {
                     context.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
-                }) { Text("בחרי את SafeKeys כמקלדת") }
+                }) { BrandText("בחרי את SafeKeys כמקלדת") }
             }
         }
 
@@ -246,7 +246,7 @@ private fun SetupScreen(tick: Int) {
             explanation = "SafeKeys מזהה הודעות פוגעניות שמגיעות כשהשיחה פתוחה ומציגה התראה קטנה מעל השיחה. " +
                     "קוראת רק את אפליקציות הצ'אט, לא את שדה ההקלדה ולא סיסמאות, ולא שומרת טקסט.",
         ) {
-            Text(
+            BrandText(
                 "בהגדרות: נגישות ← אפליקציות שהורדו (או \"שירותים מותקנים\") ← SafeKeys ← הפעלה.",
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -340,7 +340,7 @@ private fun Step(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                BrandText(
                     title,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
@@ -360,7 +360,7 @@ private fun Step(
                     )
                 }
             }
-            Text(explanation, style = MaterialTheme.typography.bodySmall)
+            BrandText(explanation, style = MaterialTheme.typography.bodySmall)
             if (!done) actions()
         }
     }
@@ -490,9 +490,6 @@ private fun showTestAlert(context: Context) {
 @Composable
 private fun SplashScreenView(onDismiss: () -> Unit) {
     var textVisible by remember { mutableStateOf(false) }
-    val changaFont = remember {
-        FontFamily(Font(R.font.fredoka_semibold))
-    }
     // מפעיל את האנימציה מיד כשהמסך עולה
     LaunchedEffect(Unit) {
         textVisible = true
@@ -531,7 +528,7 @@ private fun SplashScreenView(onDismiss: () -> Unit) {
                     color = Color(0xFFF7B8D2),
                     fontSize = 52.sp,
                     fontWeight = FontWeight.SemiBold, // אפשר לשנות ל-Medium או Normal אם תרצו דק יותר
-                    fontFamily = changaFont,
+                    fontFamily = BrandFontFamily,
                 )
             }
         }

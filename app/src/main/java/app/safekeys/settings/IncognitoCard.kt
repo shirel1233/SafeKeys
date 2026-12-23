@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import app.safekeys.data.AppState
 import app.safekeys.data.MonitoringRules
 import app.safekeys.incognito.Incognito
+import app.safekeys.ui.BrandText
 import kotlinx.coroutines.delay
 
 /** Incognito status and controls, shown on the main screen and in settings. */
@@ -54,10 +55,10 @@ fun IncognitoCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("מצב פרטי", fontWeight = FontWeight.Bold)
             if (on) {
-                Text("הבדיקה מושהית ${Incognito.untilText(s.incognitoUntil)}. SafeKeys לא בודקת כלום.")
+                BrandText("הבדיקה מושהית ${Incognito.untilText(s.incognitoUntil)}. SafeKeys לא בודקת כלום.")
                 Button(onClick = { Incognito.stop(context) }) { Text("להפעיל שוב") }
             } else {
-                Text("רוצה הפסקה? SafeKeys תפסיק לבדוק הודעות לזמן שתבחרי.")
+                BrandText("רוצה הפסקה? SafeKeys תפסיק לבדוק הודעות לזמן שתבחרי.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((label, duration) in Incognito.DURATIONS) {
                         OutlinedButton(onClick = { Incognito.start(context, duration) }) { Text(label) }

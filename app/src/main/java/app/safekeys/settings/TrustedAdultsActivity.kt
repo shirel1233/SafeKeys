@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import app.safekeys.data.AppState
 import app.safekeys.data.TrustedAdult
 import app.safekeys.ui.BigButton
+import app.safekeys.ui.BrandText
 import app.safekeys.ui.HeroCard
 import app.safekeys.ui.InfoCard
 import app.safekeys.ui.QuietButton
@@ -99,7 +100,7 @@ private fun TrustedAdultsScreen(onDone: () -> Unit) {
             Text("אפשר לבחור עד ${TrustedAdult.MAX} מבוגרים. כדי להחליף, הסירי אחד מהם.")
         }
 
-        Text(
+        BrandText(
             "השם והמספר נשמרים רק בטלפון שלך. SafeKeys לא מתקשרת ולא שולחת כלום בלעדייך.",
             style = MaterialTheme.typography.bodySmall,
         )

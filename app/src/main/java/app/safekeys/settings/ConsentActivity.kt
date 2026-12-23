@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import app.safekeys.data.AppState
 import app.safekeys.data.MonitoringRules
 import app.safekeys.detection.ClassifierProvider
+import app.safekeys.ui.BrandText
 import app.safekeys.ui.HeroCard
 import app.safekeys.ui.SafeKeysTheme
 import app.safekeys.ui.SafeScreen
@@ -104,7 +105,7 @@ private fun ConsentScreen(
     SafeScreen("פרטיות", "שלב ${pageIndex + 1} מתוך $totalPages") {
         if (isServerPage) {
             HeroCard("שליחה לשרת לניתוח (רשות)") {
-                serverPageParagraphs.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                serverPageParagraphs.forEach { BrandText(it, style = MaterialTheme.typography.bodyLarge) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("לשלוח הודעות נכנסות לניתוח בשרת", style = MaterialTheme.typography.bodyLarge)
@@ -113,7 +114,7 @@ private fun ConsentScreen(
         } else {
             val page = privacyPages[pageIndex]
             HeroCard(page.title) {
-                page.paragraphs.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                page.paragraphs.forEach { BrandText(it, style = MaterialTheme.typography.bodyLarge) }
             }
         }
 
