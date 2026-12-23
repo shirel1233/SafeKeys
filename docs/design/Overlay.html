@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="he">
+<head>
+<meta charset="utf-8">
+<title>התראה מעל השיחה</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>body{margin:0}a{color:#642B87}a:hover{color:#302139}button{font-family:inherit;cursor:pointer}</style>
+</helmet>
+<div dir="rtl" style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; color: #302139; font-family: Rubik, sans-serif; padding: 32px 20px 20px; gap: 12px; background: #FBF7FF">
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: #642B87; color: #FFFFFF"><span style="flex-grow: 1; font-size: 15px; font-weight: 700">[כותרת ההתראה]</span><button type="button" style="min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: #FFFFFF; color: #642B87; font-weight: 700">מה לעשות?</button><button type="button" aria-label="סגירה" style="width: 44px; height: 44px; border: 0; background: transparent; color: #FFFFFF"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div style="flex-grow: 1"></div>
+<div style="align-self: flex-end; max-width: 260px; padding: 12px 14px; border-radius: 18px; background: #FFFFFF; border: 1px solid #E4D8EE; font-size: 16px">[ההודעה שהגיעה]</div>
+<div style="font-size: 13px; line-height: 1.45; color: #59465F; font-weight: 400">[כאן אפליקציית הצ׳אט]</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>
