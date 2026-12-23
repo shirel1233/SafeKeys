@@ -7,7 +7,15 @@ from fastapi.testclient import TestClient
 from agents import configure_runners
 from main import create_app
 from memory import MemoryStore
-from schemas import HOTLINES, WINDOW_TTL_SECONDS, GuardianAlert, PatternAssessment, Severity, ThreatCategory
+from schemas import (
+    HOTLINES,
+    WINDOW_TTL_SECONDS,
+    GuardianAlert,
+    MessageRole,
+    PatternAssessment,
+    Severity,
+    ThreatCategory,
+)
 from telemetry import TelemetryStore
 
 T0 = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
@@ -21,12 +29,21 @@ class Clock:
         return self.moment
 
 
-def _install(score_for_text):
-    seen: list[list[str]] = []
+def _last_text(messages: list) -> str:
+    last = messages[-1]
+    return last[0] if isinstance(last, tuple) else last
 
-    def pattern(messages: list[str]) -> PatternAssessment:
+
+def _peer_lines(*texts: str) -> list[tuple[str, MessageRole]]:
+    return [(text, MessageRole.PEER) for text in texts]
+
+
+def _install(score_for_text):
+    seen: list[list] = []
+
+    def pattern(messages: list) -> PatternAssessment:
         seen.append(list(messages))
-        score, category = score_for_text(messages[-1])
+        score, category = score_for_text(_last_text(messages))
         return PatternAssessment(
             severity=Severity.LOW,
             risk_score=score,
@@ -126,7 +143,7 @@ def test_reset_clears_conversation_context():
         reset = client.post("/reset", json={"conversation_id": "c1"})
         client.post("/analyze", json={"conversation_id": "c1", "text": "הודעה חדשה"})
     assert reset.json()["cleared"] == 1
-    assert seen[-1] == ["הודעה חדשה"]
+    assert seen[-1] == _peer_lines("הודעה חדשה")
 
 
 def test_reset_without_id_clears_every_window():
@@ -161,7 +178,7 @@ def test_window_expires_after_fifteen_minutes():
         client.post("/analyze", json={"conversation_id": "c1", "text": "ישנה"})
         clock.moment = T0 + timedelta(seconds=WINDOW_TTL_SECONDS)
         client.post("/analyze", json={"conversation_id": "c1", "text": "חדשה"})
-    assert seen[-1] == ["חדשה"]
+    assert seen[-1] == _peer_lines("חדשה")
 
 
 def _runners(pattern):
@@ -194,7 +211,7 @@ def test_failed_analysis_does_not_keep_the_message():
             client.post("/analyze", json={"conversation_id": "c1", "text": "נכשלה"})
         response = client.post("/analyze", json={"conversation_id": "c1", "text": "הבאה"})
     assert response.status_code == 200
-    assert seen[-1] == ["הבאה"]
+    assert seen[-1] == _peer_lines("הבאה")
 
 
 def test_escalation_copilot_failure_does_not_keep_the_message():
@@ -206,8 +223,8 @@ def test_escalation_copilot_failure_does_not_keep_the_message():
             severity=Severity.LOW, risk_score=0.2, threat_category=ThreatCategory.BULLYING
         )
 
-    def copilot(messages: list[str], assessment: PatternAssessment) -> list[str]:
-        if "שלישית" in messages:
+    def copilot(messages: list, assessment: PatternAssessment) -> list[str]:
+        if _last_text(messages) == "שלישית":
             raise RuntimeError("copilot failed")
         return ["אפשר לדבר על זה?", "בוא נעצור רגע", "אני פה אם תרצה"]
 
@@ -226,7 +243,7 @@ def test_escalation_copilot_failure_does_not_keep_the_message():
             client.post("/analyze", json={"conversation_id": "c1", "text": "שלישית"})
         clock.moment = T0 + timedelta(minutes=3)
         client.post("/analyze", json={"conversation_id": "c1", "text": "רביעית"})
-    assert seen[-1] == ["אחת", "שתיים", "רביעית"]
+    assert seen[-1] == _peer_lines("אחת", "שתיים", "רביעית")
 
 
 def test_high_copilot_error_still_returns_hotlines():
@@ -254,7 +271,7 @@ def test_high_copilot_error_still_returns_hotlines():
     assert body["emergency"] is True
     assert body["hotlines"] == HOTLINES
     assert body["suggested_responses"] == []
-    assert seen[-1] == ["דחוף", "המשך"]
+    assert seen[-1] == _peer_lines("דחוף", "המשך")
 
 
 def test_overlapping_lows_escalate_one_of_the_pair():
@@ -304,7 +321,21 @@ def test_configured_runners_stay_when_api_key_is_present(monkeypatch):
     with client:
         response = client.post("/analyze", json={"conversation_id": "c1", "text": "שלום"})
     assert response.status_code == 200
-    assert seen == [["שלום"]]
+    assert seen == [_peer_lines("שלום")]
+
+
+def test_user_role_reaches_pattern_runner():
+    seen = _install(lambda text: (0.55, ThreatCategory.BULLYING))
+    client, _memory = _client()
+    with client:
+        client.post(
+            "/analyze",
+            json={"conversation_id": "c1", "text": "אתה דפוק", "role": "user"},
+        )
+    assert seen[-1] == [("אתה דפוק", MessageRole.USER)]
+    window = _memory.message_window("c1", T0)
+    assert len(window) == 1
+    assert window[0].role is MessageRole.USER
 
 
 def test_unknown_redaction_phrase_is_not_in_telemetry():

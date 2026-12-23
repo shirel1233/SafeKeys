@@ -47,6 +47,13 @@ class SafeKeysApiClientTest {
         assertEquals("""{"conversation_id":"hashedid","text":"שלום [PHONE]"}""", body)
     }
 
+    @Test fun userRoleIncludedInRequestBody() = runBlocking {
+        server.enqueue(MockResponse().setBody(okBody))
+        client().analyze("hashedid", "טקסט", AnalyzeMessageRole.USER)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"role\":\"user\""))
+    }
+
     @Test fun http429() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(429))
         assertEquals(FailureReason.RATE_LIMITED, failure(client().analyze("c", "t")))

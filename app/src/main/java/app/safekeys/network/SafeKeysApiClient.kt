@@ -23,7 +23,7 @@ import kotlinx.coroutines.delay
  * OkHttp implementation of [SafeKeysApi].
  *
  * Rules:
- *  - connect timeout about 2 s, read timeout about 8 s (background monitoring only; the keyboard never calls the server)
+ *  - connect timeout about 2 s, read timeout about 8 s (background monitoring and outgoing drafts)
  *  - a single retry, and only for "connection refused / unknown host", which fail before the request is sent
  *  - never retried after a read timeout: the server may already have counted the message
  *  - logs only status codes and durations, never bodies or message text
@@ -39,8 +39,18 @@ class SafeKeysApiClient(
     private val gson = GsonBuilder().disableHtmlEscaping().create()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    override suspend fun analyze(conversationId: String, text: String): ApiResult<ServerVerdict> {
-        val body = gson.toJson(AnalyzeRequestDto(conversationId, text))
+    override suspend fun analyze(
+        conversationId: String,
+        text: String,
+        role: AnalyzeMessageRole = AnalyzeMessageRole.PEER,
+    ): ApiResult<ServerVerdict> {
+        val body = gson.toJson(
+            AnalyzeRequestDto(
+                conversationId,
+                text,
+                role = role.wire.takeIf { role != AnalyzeMessageRole.PEER },
+            ),
+        )
         return when (val raw = postWithOneRetry("/analyze", body)) {
             is ApiResult.Failed -> raw
             is ApiResult.Ok -> VerdictParser.parseAnalyze(raw.value)?.let { ApiResult.Ok(it) }

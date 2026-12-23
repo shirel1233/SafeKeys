@@ -38,6 +38,7 @@ class NotificationMonitorService : NotificationListenerService() {
         if (!rememberFingerprint(message.fingerprint)) return
 
         val conversationId = ConversationIds.of(message.conversationKey)
+        ActiveConversationLookup.remember(sbn.packageName, conversationId)
         val openIntent = sbn.notification.contentIntent
         scope.launch {
             // Local result at once for HIGH; otherwise the server answer (or the local one after a short wait).

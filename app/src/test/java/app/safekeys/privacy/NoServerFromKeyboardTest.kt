@@ -16,7 +16,7 @@ class NoServerFromKeyboardTest {
         assertTrue(files.isNotEmpty())
         for (f in files) {
             val src = f.readText()
-            for (bad in listOf("analyzeIncoming", "app.safekeys.network", "okhttp", "HttpURLConnection", "SafeKeysApi", "Redactor", "resetConversation")) {
+            for (bad in listOf("app.safekeys.network", "okhttp", "HttpURLConnection", "SafeKeysApi", "Redactor", "resetConversation")) {
                 assertFalse("${f.name} uses $bad", src.contains(bad))
             }
         }

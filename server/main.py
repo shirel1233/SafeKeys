@@ -75,9 +75,10 @@ def create_app(
     @app.post("/analyze", response_model=AnalyzeResponse)
     def analyze(payload: AnalyzeRequest) -> AnalyzeResponse:
         moment = now()
-        texts = store.message_texts(payload.conversation_id, moment)
-        texts.append(payload.text)
-        result = analyze_messages(texts)
+        window = store.message_window(payload.conversation_id, moment)
+        transcript = [(message.text, message.role) for message in window]
+        transcript.append((payload.text, payload.role))
+        result = analyze_messages(transcript)
         pattern_severity = severity_from_score(result.risk_score)
         assessment = PatternAssessment(
             severity=pattern_severity,
@@ -90,7 +91,7 @@ def create_app(
         emergency = result.emergency
         hotlines = list(result.hotlines)
         if _should_escalate(pattern_severity, store.low_outcomes_within(payload.conversation_id, moment)):
-            suggestions = suggest_alternatives(texts, assessment)
+            suggestions = suggest_alternatives(transcript, assessment)
             escalation = True
             severity = Severity.MEDIUM
             emergency = False
@@ -105,10 +106,11 @@ def create_app(
                 pattern_severity,
                 result.risk_score,
                 moment,
+                role=payload.role,
             )
             stored = True
             if _should_escalate(pattern_severity, prior_lows) and not escalation:
-                suggestions = suggest_alternatives(texts, assessment)
+                suggestions = suggest_alternatives(transcript, assessment)
                 escalation = True
                 severity = Severity.MEDIUM
                 emergency = False

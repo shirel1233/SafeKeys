@@ -18,6 +18,7 @@ import app.safekeys.detection.HybridClassifier
 import app.safekeys.detection.Severity
 import app.safekeys.notifications.AlertNotifier
 import app.safekeys.notifications.Alerts
+import app.safekeys.notifications.ActiveConversationLookup
 import app.safekeys.notifications.ConversationIds
 import app.safekeys.notifications.ConversationInfo
 import app.safekeys.notifications.ConversationRegistry
@@ -116,6 +117,7 @@ class ChatScreenMonitorService : AccessibilityService() {
 
         val conversationId = ConversationIds.of(ConversationIds.key(pkg, chat.title))
         val now = System.currentTimeMillis()
+        ActiveConversationLookup.remember(pkg, conversationId, now)
         val fresh = tracker.process(conversationId, chat.messages, snapshot.height, now)
 
         val appKey = MonitoredApps.appKey(this, pkg) ?: return

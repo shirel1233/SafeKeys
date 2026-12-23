@@ -19,6 +19,7 @@ internal data class AnalyzeResponseDto(
 internal data class AnalyzeRequestDto(
     @SerializedName("conversation_id") val conversationId: String,
     @SerializedName("text") val text: String,
+    @SerializedName("role") val role: String? = null,
 )
 
 /** Turns response bodies into [ServerVerdict]. Anything unexpected returns null, which means "use the local result". */

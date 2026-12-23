@@ -1,6 +1,7 @@
 package app.safekeys.detection
 
 import app.safekeys.data.Layer
+import app.safekeys.network.AnalyzeMessageRole
 import app.safekeys.network.ApiResult
 import app.safekeys.network.CircuitBreaker
 import app.safekeys.network.RecentMessageGuard
@@ -25,26 +26,28 @@ import java.util.concurrent.ConcurrentHashMap
  *    answer ignored) so its conversation window stays complete. Self-harm and threats never wait on the network.
  *  - Otherwise the server is asked and its answer is merged with [ServerMerge]. If it is slow or unreachable,
  *    the local result stands. The user never sees an error.
- *  - Keyboard text never goes through [analyzeIncoming]. [classify] is local only.
+ *  - [analyzeIncoming] handles peer messages; [analyzeOutgoing] handles keyboard drafts.
  *
  * Only redacted text leaves the device, and only when [gate] allows it.
  */
 class HybridClassifier(
     private val localProvider: () -> AbuseClassifier,
     private val api: SafeKeysApi?,
-    /** Consent, incognito, muted, monitored app and layer checks. Keyboard never calls this. */
+    /** Consent, incognito, muted, monitored app and layer checks. */
     private val gate: (conversationId: String, layer: Layer, appKey: String?) -> Boolean,
     private val guard: RecentMessageGuard = RecentMessageGuard(),
     private val breaker: CircuitBreaker = CircuitBreaker(),
-    /** How long a background message waits for the server before the local result is used. */
-    private val decisionWaitMs: Long = DECISION_WAIT_MS,
+    /** How long incoming layers wait for the server before the local result is used. */
+    private val decisionWaitMs: Long = INCOMING_DECISION_WAIT_MS,
+    /** Shorter wait for outgoing drafts so typing stays responsive. */
+    private val outgoingDecisionWaitMs: Long = OUTGOING_DECISION_WAIT_MS,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : AbuseClassifier {
 
     /** Conversation ids this app has sent to the server in this process (ids only, never text). */
     private val knownConversationIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** Local only. Used by the keyboard. */
+    /** Local only fallback when callers need a synchronous classifier. */
     override fun classify(text: String): Detection = localProvider().classify(text)
 
     /** One incoming message from the notification or screen layer. */
@@ -52,6 +55,13 @@ class HybridClassifier(
         val text: String,
         val conversationId: String,
         val layer: Layer,
+        val appKey: String?,
+    )
+
+    /** One outgoing draft from the keyboard. */
+    data class Outgoing(
+        val text: String,
+        val conversationId: String,
         val appKey: String?,
     )
 
@@ -72,7 +82,9 @@ class HybridClassifier(
         if (local.severity == Severity.HIGH) {
             val client = api
             if (client != null && gate(input.conversationId, input.layer, input.appKey)) {
-                scope.launch { sendForMemoryOnly(client, input) }
+                scope.launch {
+                    sendForMemoryOnly(client, input.conversationId, input.text, input.layer, input.appKey, AnalyzeMessageRole.PEER)
+                }
             }
             return Outcome(local, Source.LOCAL_HIGH)
         }
@@ -84,8 +96,42 @@ class HybridClassifier(
         if (!guard.firstSeen(input.conversationId, prepared)) return Outcome(local, Source.DUPLICATE)
         if (!breaker.allowRequest()) return Outcome(local, Source.LOCAL_FALLBACK)
 
-        val verdict = withTimeoutOrNull(decisionWaitMs) { ask(client, input.conversationId, prepared) }
-            ?: return Outcome(local, Source.LOCAL_FALLBACK)
+        val verdict = withTimeoutOrNull(decisionWaitMs) {
+            ask(client, input.conversationId, prepared, AnalyzeMessageRole.PEER)
+        } ?: return Outcome(local, Source.LOCAL_FALLBACK)
+        return Outcome(ServerMerge.merge(local, verdict), Source.SERVER)
+    }
+
+    suspend fun analyzeOutgoing(input: Outgoing): Outcome {
+        val local = withContext(Dispatchers.Default) { localProvider().classify(input.text) }
+
+        if (local.severity == Severity.HIGH) {
+            val client = api
+            if (client != null && gate(input.conversationId, Layer.KEYBOARD, input.appKey)) {
+                scope.launch {
+                    sendForMemoryOnly(
+                        client,
+                        input.conversationId,
+                        input.text,
+                        Layer.KEYBOARD,
+                        input.appKey,
+                        AnalyzeMessageRole.USER,
+                    )
+                }
+            }
+            return Outcome(local, Source.LOCAL_HIGH)
+        }
+
+        val client = api ?: return Outcome(local, Source.LOCAL_ONLY)
+        if (!gate(input.conversationId, Layer.KEYBOARD, input.appKey)) return Outcome(local, Source.LOCAL_ONLY)
+
+        val prepared = prepareForServer(input.text) ?: return Outcome(local, Source.LOCAL_ONLY)
+        if (!guard.firstSeen(input.conversationId, prepared)) return Outcome(local, Source.DUPLICATE)
+        if (!breaker.allowRequest()) return Outcome(local, Source.LOCAL_FALLBACK)
+
+        val verdict = withTimeoutOrNull(outgoingDecisionWaitMs) {
+            ask(client, input.conversationId, prepared, AnalyzeMessageRole.USER)
+        } ?: return Outcome(local, Source.LOCAL_FALLBACK)
         return Outcome(ServerMerge.merge(local, verdict), Source.SERVER)
     }
 
@@ -101,11 +147,19 @@ class HybridClassifier(
         knownConversationIds.toList().forEach { resetConversation(it) }
     }
 
-    private suspend fun sendForMemoryOnly(client: SafeKeysApi, input: Incoming) {
-        val prepared = prepareForServer(input.text) ?: return
-        if (!guard.firstSeen(input.conversationId, prepared)) return
+    private suspend fun sendForMemoryOnly(
+        client: SafeKeysApi,
+        conversationId: String,
+        text: String,
+        layer: Layer,
+        appKey: String?,
+        role: AnalyzeMessageRole,
+    ) {
+        if (!gate(conversationId, layer, appKey)) return
+        val prepared = prepareForServer(text) ?: return
+        if (!guard.firstSeen(conversationId, prepared)) return
         if (!breaker.allowRequest()) return
-        ask(client, input.conversationId, prepared)
+        ask(client, conversationId, prepared, role)
     }
 
     private suspend fun prepareForServer(text: String): String? = withContext(Dispatchers.Default) {
@@ -113,9 +167,14 @@ class HybridClassifier(
         TextLimits.prepare(redacted)
     }
 
-    private suspend fun ask(client: SafeKeysApi, conversationId: String, redactedText: String): ServerVerdict? {
+    private suspend fun ask(
+        client: SafeKeysApi,
+        conversationId: String,
+        redactedText: String,
+        role: AnalyzeMessageRole,
+    ): ServerVerdict? {
         knownConversationIds.add(conversationId)
-        return when (val result = client.analyze(conversationId, redactedText)) {
+        return when (val result = client.analyze(conversationId, redactedText, role)) {
             is ApiResult.Ok -> {
                 breaker.onSuccess()
                 ServerStatus.reportSuccess()
@@ -130,6 +189,9 @@ class HybridClassifier(
     }
 
     companion object {
-        const val DECISION_WAIT_MS = 8_000L
+        const val INCOMING_DECISION_WAIT_MS = 8_000L
+        const val OUTGOING_DECISION_WAIT_MS = 2_500L
+
+        const val DECISION_WAIT_MS = INCOMING_DECISION_WAIT_MS
     }
 }

@@ -1,6 +1,7 @@
 package app.safekeys.detection
 
 import app.safekeys.data.Layer
+import app.safekeys.network.AnalyzeMessageRole
 import app.safekeys.network.ApiResult
 import app.safekeys.network.CircuitBreaker
 import app.safekeys.network.FailureReason
@@ -21,14 +22,20 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 class HybridClassifierTest {
 
+    private data class AnalyzeCall(val conversationId: String, val text: String, val role: AnalyzeMessageRole)
+
     private class FakeApi(
         var result: () -> ApiResult<ServerVerdict> = { ApiResult.Ok(verdict(ServerSeverity.LOW, 0.1f)) },
         var delayMs: Long = 0,
     ) : SafeKeysApi {
-        val analyzed = CopyOnWriteArrayList<Pair<String, String>>()
+        val analyzed = CopyOnWriteArrayList<AnalyzeCall>()
         val resets = CopyOnWriteArrayList<String>()
-        override suspend fun analyze(conversationId: String, text: String): ApiResult<ServerVerdict> {
-            analyzed += conversationId to text
+        override suspend fun analyze(
+            conversationId: String,
+            text: String,
+            role: AnalyzeMessageRole,
+        ): ApiResult<ServerVerdict> {
+            analyzed += AnalyzeCall(conversationId, text, role)
             if (delayMs > 0) delay(delayMs)
             return result()
         }
@@ -62,6 +69,9 @@ class HybridClassifierTest {
 
     private fun incoming(text: String = "את מכוערת", conv: String = "c1") =
         HybridClassifier.Incoming(text, conv, Layer.NOTIFICATIONS, "whatsapp")
+
+    private fun outgoing(text: String = "אתה דפוק", conv: String = "c1") =
+        HybridClassifier.Outgoing(text, conv, "whatsapp")
 
     private suspend fun awaitCalls(api: FakeApi, n: Int) {
         val end = System.currentTimeMillis() + 3_000
@@ -105,10 +115,10 @@ class HybridClassifierTest {
         val api = FakeApi()
         hybrid(api).analyzeIncoming(incoming("תתקשרי 0501234567 או dana@mail.com"))
         assertEquals(1, api.analyzed.size)
-        val sent = api.analyzed[0].second
+        val sent = api.analyzed[0].text
         assertTrue(sent.contains("[PHONE]") && sent.contains("[EMAIL]"))
         assertFalse(sent.contains("0501234567") || sent.contains("dana"))
-        assertEquals("c1", api.analyzed[0].first)
+        assertEquals("c1", api.analyzed[0].conversationId)
     }
 
     @Test fun messagesWithNothingToAnalyseAreNotSent() = runBlocking {
@@ -199,5 +209,35 @@ class HybridClassifierTest {
         assertEquals(listOf("a"), api.resets.toList())
         h.resetAllKnown()
         assertEquals(listOf("a", "b"), api.resets.toList())
+    }
+
+    // Outgoing (keyboard)
+
+    @Test fun outgoingGateClosed_nothingSent() = runBlocking {
+        val api = FakeApi()
+        val out = hybrid(api, local = localLow, gate = { false }).analyzeOutgoing(outgoing())
+        assertEquals(HybridClassifier.Source.LOCAL_ONLY, out.source)
+        assertTrue(api.analyzed.isEmpty())
+    }
+
+    @Test fun outgoingSendsUserRole() = runBlocking {
+        val api = FakeApi(result = { ApiResult.Ok(verdict(ServerSeverity.MEDIUM, 0.55f, "bullying")) })
+        hybrid(api, local = localLow).analyzeOutgoing(outgoing())
+        assertEquals(1, api.analyzed.size)
+        assertEquals(AnalyzeMessageRole.USER, api.analyzed[0].role)
+    }
+
+    @Test fun incomingSendsPeerRole() = runBlocking {
+        val api = FakeApi()
+        hybrid(api, local = localLow).analyzeIncoming(incoming())
+        assertEquals(AnalyzeMessageRole.PEER, api.analyzed[0].role)
+    }
+
+    @Test fun outgoingLocalHigh_stillSentInBackground() = runBlocking {
+        val api = FakeApi()
+        val out = hybrid(api, local = localHigh).analyzeOutgoing(outgoing("אני אהרוג אותך"))
+        assertEquals(HybridClassifier.Source.LOCAL_HIGH, out.source)
+        awaitCalls(api, 1)
+        assertEquals(AnalyzeMessageRole.USER, api.analyzed[0].role)
     }
 }

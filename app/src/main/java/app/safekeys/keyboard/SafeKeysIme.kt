@@ -25,8 +25,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.safekeys.notifications.MonitoredApps
 import app.safekeys.alerts.DangerActivity
 import app.safekeys.alerts.HelpActions
 import app.safekeys.data.AppState
@@ -37,6 +39,7 @@ import app.safekeys.detection.Escalation
 import app.safekeys.detection.Helpline
 import app.safekeys.detection.Category
 import app.safekeys.detection.ClassifierProvider
+import app.safekeys.detection.HybridClassifier
 import app.safekeys.detection.Detection
 import app.safekeys.detection.SoftenSuggestions
 
@@ -44,7 +47,8 @@ import app.safekeys.detection.SoftenSuggestions
  * Hebrew / English keyboard with an outgoing-text warning strip.
  *
  * Privacy:
- *  - The text is read only to analyse the current sentence, in memory, and is never stored or sent.
+ *  - The text is read only to analyse the current sentence, in memory, and is not stored on the device.
+ *  - When server sending is enabled in settings, redacted drafts may be sent for analysis (same rules as incoming).
  *  - Password, number, phone, email and URI fields are never analysed.
  *  - Nothing is blocked: the strip only suggests softer phrasings; the user decides.
  */
@@ -57,9 +61,9 @@ class SafeKeysIme : InputMethodService() {
     private var symbolPage = 0
     private var dismissed = false
 
-    /** Local rules only, run off the UI thread. Keyboard text never goes to the server. */
     private val analysisScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var analysisJob: Job? = null
+    private var hostPackageName: String? = null
 
     private var keysContainer: LinearLayout? = null
     private var warningStrip: LinearLayout? = null
@@ -142,6 +146,7 @@ class SafeKeysIme : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        hostPackageName = info?.packageName
         analysisEnabled = !isSensitiveField(info)
         dismissed = false
         hideWarning()
@@ -348,9 +353,15 @@ class SafeKeysIme : InputMethodService() {
         // A newer sentence cancels the older analysis, so a stale warning never shows.
         analysisJob?.cancel()
         analysisJob = analysisScope.launch {
-            val detection = withContext(Dispatchers.Default) {
-                ClassifierProvider.get(this@SafeKeysIme).classify(sentence)
+            delay(OUTGOING_DEBOUNCE_MS)
+            val liveBefore = textBeforeCursor()
+            val liveSentence = currentSentence(liveBefore)
+            if (liveSentence.isBlank()) {
+                dismissed = false
+                hideWarning()
+                return@launch
             }
+            val detection = withContext(Dispatchers.Default) { analyzeOutgoingDraft(liveSentence) }
             val threshold = Escalation.effectiveThreshold(detection, settings.threshold)
             if (!dismissed && detection.isAlert(threshold)) {
                 if (warningStrip?.visibility != View.VISIBLE) {
@@ -361,6 +372,18 @@ class SafeKeysIme : InputMethodService() {
                 hideWarning()
             }
         }
+    }
+
+    private suspend fun analyzeOutgoingDraft(sentence: String): Detection {
+        val hostPkg = hostPackageName
+        if (hostPkg == null) {
+            return ClassifierProvider.get(this).classify(sentence)
+        }
+        val appKey = MonitoredApps.appKey(this, hostPkg)
+        val conversationId = OutgoingConversationIds.resolve(hostPkg)
+        return ClassifierProvider.hybrid(this).analyzeOutgoing(
+            HybridClassifier.Outgoing(sentence, conversationId, appKey),
+        ).detection
     }
 
     private fun showWarning(detection: Detection) {
@@ -378,7 +401,8 @@ class SafeKeysIme : InputMethodService() {
         }
 
         chips.removeAllViews()
-        for (suggestion in SoftenSuggestions.forDetection(detection)) {
+        val suggestions = detection.suggestions.ifEmpty { SoftenSuggestions.forDetection(detection) }
+        for (suggestion in suggestions) {
             chips.addView(chip(suggestion, COLOR_CHIP) { replaceCurrentSentence(suggestion) })
         }
         if (selfHarm) {
@@ -464,6 +488,7 @@ class SafeKeysIme : InputMethodService() {
     companion object {
         private const val KEY_PICK_KEYBOARD = "pick_keyboard"
         private const val MAX_CONTEXT_CHARS = 400
+        private const val OUTGOING_DEBOUNCE_MS = 450L
 
         private val SENSITIVE_TEXT_VARIATIONS = setOf(
             InputType.TYPE_TEXT_VARIATION_PASSWORD,

@@ -51,6 +51,7 @@ from schemas import (
     ESCALATION_WINDOW_SECONDS,
     MAX_MESSAGES,
     WINDOW_TTL_SECONDS,
+    MessageRole,
     Severity,
     WindowMessage,
 )
@@ -86,7 +87,11 @@ class MemoryStore:
             self._purge_expired(moment)
 
     def append_message(
-        self, conversation_id: str, text: str, now: datetime | None = None
+        self,
+        conversation_id: str,
+        text: str,
+        now: datetime | None = None,
+        role: MessageRole = MessageRole.PEER,
     ) -> list[WindowMessage]:
         moment = self._require_utc(now)
         with self._lock:
@@ -95,7 +100,7 @@ class MemoryStore:
             if conversation is None:
                 conversation = _Conversation(last_activity=moment)
                 self._conversations[conversation_id] = conversation
-            conversation.messages.append(WindowMessage(text=text, recorded_at=moment))
+            conversation.messages.append(WindowMessage(text=text, recorded_at=moment, role=role))
             if len(conversation.messages) > MAX_MESSAGES:
                 del conversation.messages[: len(conversation.messages) - MAX_MESSAGES]
             conversation.last_activity = moment
@@ -149,6 +154,15 @@ class MemoryStore:
                 return []
             return [message.text for message in conversation.messages]
 
+    def message_window(self, conversation_id: str, now: datetime | None = None) -> list[WindowMessage]:
+        moment = self._require_utc(now)
+        with self._lock:
+            self._purge_expired(moment)
+            conversation = self._conversations.get(conversation_id)
+            if conversation is None:
+                return []
+            return [message.model_copy() for message in conversation.messages]
+
     def append_and_assess(
         self,
         conversation_id: str,
@@ -156,6 +170,7 @@ class MemoryStore:
         severity: Severity,
         risk_score: float,
         now: datetime | None = None,
+        role: MessageRole = MessageRole.PEER,
     ) -> tuple[int, WindowMessage | None]:
         """Append, count prior LOWs, and record the assessment without releasing the lock."""
         moment = self._require_utc(now)
@@ -165,7 +180,7 @@ class MemoryStore:
             if conversation is None:
                 conversation = _Conversation(last_activity=moment)
                 self._conversations[conversation_id] = conversation
-            conversation.messages.append(WindowMessage(text=text, recorded_at=moment))
+            conversation.messages.append(WindowMessage(text=text, recorded_at=moment, role=role))
             trimmed: WindowMessage | None = None
             if len(conversation.messages) > MAX_MESSAGES:
                 trimmed = conversation.messages.pop(0)

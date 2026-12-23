@@ -57,7 +57,7 @@ object ServerConfig {
 object ServerGate {
     /**
      * Sending needs: the server switch on, consent given, not in Incognito, the layer and app monitored,
-     * and the conversation not muted. Keyboard text never reaches this gate (it is always local).
+     * and the conversation not muted (including keyboard outgoing when the keyboard layer is enabled).
      */
     fun allowed(
         settings: AppSettings,
@@ -69,6 +69,7 @@ object ServerGate {
     ): Boolean =
         settings.serverAnalysisEnabled &&
             MonitoringRules.isActive(settings, layer, appKey, now) &&
+            (layer != Layer.KEYBOARD || appKey != null) &&
             !isMuted(conversationId)
 }
 

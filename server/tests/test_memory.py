@@ -8,6 +8,7 @@ from schemas import (
     ESCALATION_WINDOW_SECONDS,
     MAX_MESSAGES,
     WINDOW_TTL_SECONDS,
+    MessageRole,
     Severity,
 )
 
@@ -230,3 +231,14 @@ def test_empty_text_is_stored_when_the_caller_sends_it():
     assert len(window) == 1
     assert window[0].text == ""
     assert window[0].recorded_at == T0
+
+
+def test_message_window_keeps_peer_and_user_roles():
+    store = MemoryStore()
+    store.append_message("c", "from peer", T0, role=MessageRole.PEER)
+    store.append_message("c", "from user", T0, role=MessageRole.USER)
+    window = store.message_window("c", T0)
+    assert [(item.text, item.role) for item in window] == [
+        ("from peer", MessageRole.PEER),
+        ("from user", MessageRole.USER),
+    ]

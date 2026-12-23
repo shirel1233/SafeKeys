@@ -7,6 +7,12 @@ package app.safekeys.network
  */
 enum class ServerSeverity { LOW, MEDIUM, HIGH }
 
+/** Wire value for `POST /analyze` `role`. */
+enum class AnalyzeMessageRole(val wire: String) {
+    PEER("peer"),
+    USER("user"),
+}
+
 /** A validated answer from `POST /analyze`. Only fields the app uses; unknown server fields are dropped. */
 data class ServerVerdict(
     val severity: ServerSeverity,
@@ -44,7 +50,11 @@ sealed class ApiResult<out T> {
 /** The only door to the server. Tests use a fake; the app uses [SafeKeysApiClient]. */
 interface SafeKeysApi {
     /** [text] must already be redacted on the device. [conversationId] is the app's hashed id, never a name. */
-    suspend fun analyze(conversationId: String, text: String): ApiResult<ServerVerdict>
+    suspend fun analyze(
+        conversationId: String,
+        text: String,
+        role: AnalyzeMessageRole = AnalyzeMessageRole.PEER,
+    ): ApiResult<ServerVerdict>
 
     /** Clears one conversation on the server. Never resets all conversations. */
     suspend fun reset(conversationId: String): ApiResult<Int>

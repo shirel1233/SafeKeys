@@ -28,7 +28,7 @@ object ClassifierProvider {
     @Volatile
     private var hybridInstance: HybridClassifier? = null
 
-    /** The app's classifier: local rules plus the optional server. Keyboard code uses it only through [AbuseClassifier.classify]. */
+    /** Local rules plus the optional server. Incoming layers use [HybridClassifier.analyzeIncoming]; the keyboard uses [HybridClassifier.analyzeOutgoing]. */
     fun get(context: Context): AbuseClassifier = hybrid(context)
 
     /** Incoming-message layers call [HybridClassifier.analyzeIncoming] on this. */

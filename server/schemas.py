@@ -41,6 +41,11 @@ class Severity(str, Enum):
     HIGH = "HIGH"
 
 
+class MessageRole(str, Enum):
+    PEER = "peer"
+    USER = "user"
+
+
 class ThreatCategory(str, Enum):
     NONE = "none"
     HUMOR = "humor"
@@ -79,6 +84,7 @@ def extract_redaction_tokens(text: str) -> list[str]:
 class AnalyzeRequest(BaseModel):
     conversation_id: str = Field(min_length=1)
     text: str = Field(min_length=1)
+    role: MessageRole = MessageRole.PEER
 
 
 class AnalyzeResponse(BaseModel):
@@ -128,6 +134,7 @@ class TelemetryResponse(BaseModel):
 class WindowMessage(BaseModel):
     text: str
     recorded_at: datetime
+    role: MessageRole = MessageRole.PEER
 
 
 class PatternAssessment(BaseModel):

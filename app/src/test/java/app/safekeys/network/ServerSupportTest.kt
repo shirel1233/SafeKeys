@@ -115,4 +115,13 @@ class ServerSupportTest {
         assertFalse(allowed(on.copy(monitoredApps = MonitoredAppKeys.SMS)))
         assertFalse(allowed(on.copy(notificationLayerEnabled = false)))
     }
+
+    @Test fun gateOpenForKeyboardLayerWhenEnabled() =
+        assertTrue(allowed(on, layer = Layer.KEYBOARD, app = MonitoredAppKeys.WHATSAPP))
+
+    @Test fun gateClosedWhenKeyboardLayerDisabled() =
+        assertFalse(allowed(on.copy(keyboardEnabled = false), layer = Layer.KEYBOARD, app = MonitoredAppKeys.WHATSAPP))
+
+    @Test fun gateClosedForKeyboardWhenHostAppIsNotMonitored() =
+        assertFalse(allowed(on, layer = Layer.KEYBOARD, app = null))
 }
