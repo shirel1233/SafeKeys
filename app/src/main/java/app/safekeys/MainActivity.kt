@@ -65,19 +65,51 @@ import app.safekeys.ui.InfoCard
 import app.safekeys.ui.SafeKeysTheme
 import app.safekeys.ui.SafeScreen
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.layout.offset
 class MainActivity : ComponentActivity() {
 
     /** Bumped on every resume so the checklist re-reads the system state. */
     private val resumeTick = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+
         super.onCreate(savedInstanceState)
-        if (!MonitoringRules.hasConsent(AppState.settings.value)) {
-            // First run: explain what is read and stored before anything else.
-            startActivity(Intent(this, ConsentActivity::class.java))
-        }
+
         setContent {
-            SafeKeysTheme { SetupScreen(resumeTick.intValue) }
+            var showSplash by rememberSaveable { mutableStateOf(true) }
+
+            SafeKeysTheme {
+                if (showSplash) {
+                    SplashScreenView(
+                        onDismiss = {
+                            showSplash = false
+                            if (!MonitoringRules.hasConsent(AppState.settings.value)) {
+                                startActivity(Intent(this, ConsentActivity::class.java))
+                            }
+                        },
+                    )
+                } else {
+                    SetupScreen(resumeTick.intValue)
+                }
+            }
         }
     }
 
@@ -454,4 +486,54 @@ private fun showTestAlert(context: Context) {
     )
     ConversationRegistry.put(info)
     AlertNotifier.show(context, info, loud = true)
+}
+@Composable
+private fun SplashScreenView(onDismiss: () -> Unit) {
+    var textVisible by remember { mutableStateOf(false) }
+    val changaFont = remember {
+        FontFamily(Font(R.font.fredoka_semibold))
+    }
+    // מפעיל את האנימציה מיד כשהמסך עולה
+    LaunchedEffect(Unit) {
+        textVisible = true
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF968CE4))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.splash_logo),
+                contentDescription = "SafeKeys Logo",
+                modifier = Modifier
+                    .size(200.dp)
+                    .offset(y = 24.dp), // מוריד את הלוגו למטה לכיוון הטקסט
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            AnimatedVisibility(
+                visible = textVisible,
+                enter = fadeIn(animationSpec = tween(durationMillis = 800)) +
+                        slideInVertically(
+                            initialOffsetY = { it / 2 },
+                            animationSpec = tween(durationMillis = 800),
+                        ),
+            ) {
+                Text(
+                    text = "SafeKeys",
+                    color = Color(0xFFF7B8D2),
+                    fontSize = 52.sp,
+                    fontWeight = FontWeight.SemiBold, // אפשר לשנות ל-Medium או Normal אם תרצו דק יותר
+                    fontFamily = changaFont,
+                )
+            }
+        }
+    }
 }

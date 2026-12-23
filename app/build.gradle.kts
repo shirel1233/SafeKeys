@@ -71,6 +71,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
+    implementation("androidx.core:core-splashscreen:1.0.1")
+
     // Network for the optional server analysis. OkHttp: timeouts, connection handling, MockWebServer in tests.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Gson: parses the small JSON responses. Reflection-free use (JsonParser) and no compiler plugin.
