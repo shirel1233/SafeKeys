@@ -2,31 +2,29 @@ package app.safekeys.settings
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,25 +37,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import app.safekeys.BuildConfig
-import app.safekeys.alerts.openTrustedAdults
+import app.safekeys.alerts.DangerActivity
 import app.safekeys.data.AppSettings
 import app.safekeys.data.AppState
-import app.safekeys.data.DailyStat
 import app.safekeys.data.MonitoredAppKeys
 import app.safekeys.data.SensitivityLevel
-import app.safekeys.data.StatSource
+import app.safekeys.detection.Category
 import app.safekeys.detection.ClassifierProvider
 import app.safekeys.detection.Severity
 import app.safekeys.network.ServerConfig
 import app.safekeys.network.ServerStatus
+import app.safekeys.notifications.AlertNotifier
+import app.safekeys.notifications.ConversationIds
+import app.safekeys.notifications.ConversationInfo
+import app.safekeys.notifications.ConversationRegistry
+import app.safekeys.ui.BigButton
 import app.safekeys.ui.BrandText
+import app.safekeys.ui.ChoiceRow
 import app.safekeys.ui.InfoCard
+import app.safekeys.ui.NavRow
 import app.safekeys.ui.SafeKeysTheme
 import app.safekeys.ui.SafeScreen
+import app.safekeys.ui.ToggleRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,55 +72,122 @@ import kotlinx.coroutines.withContext
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SafeKeysTheme { SettingsScreen() } }
+        setContent { SafeKeysTheme { SettingsScreen(onExit = { finish() }) } }
     }
 }
 
-/** Ordered by how often the user needs it: people first, technical options last. */
+/** Screens inside settings. Navigation stays in this Activity. */
+private enum class SettingsPage { Main, Alerts, Sensitivity, FullHelp, Muted, Examples, Checked, Privacy, Advanced }
+
+/** The page a back press returns to; null on the main page. */
+private fun SettingsPage.parent(): SettingsPage? = when (this) {
+    SettingsPage.Main -> null
+    SettingsPage.Alerts, SettingsPage.Checked, SettingsPage.Privacy, SettingsPage.Advanced -> SettingsPage.Main
+    else -> SettingsPage.Alerts
+}
+
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(onExit: () -> Unit) {
     val context = LocalContext.current
     val s by AppState.settings.collectAsState()
     val mutedCount by AppState.mutedCount.collectAsState()
-    val adults by AppState.trustedAdults.collectAsState()
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
 
-    SafeScreen("הגדרות") {
-        InfoCard("המבוגרים שלי") {
-            Text(
-                if (adults.isEmpty()) "עוד לא בחרת מבוגר שאת סומכת עליו."
-                else adults.joinToString { it.name },
-            )
-            Hint("אם יקרה משהו מדאיג, יופיע מיד כפתור להתקשר אליהם.")
-            OutlinedButton(onClick = { openTrustedAdults(context) }) {
-                Text(if (adults.isEmpty()) "לבחור מבוגר" else "לשנות")
-            }
+    // Permission state can change in system settings, so re-read it each time this screen resumes.
+    val resumeTick = rememberResumeTick()
+    val notificationsOn = remember(resumeTick) { AlertNotifier.canPost(context) }
+    val fullScreenOn = remember(resumeTick) { AlertNotifier.canUseFullScreenIntent(context) }
+
+    val back: () -> Unit = {
+        val parent = page.parent()
+        if (parent == null) onExit() else page = parent
+    }
+    BackHandler(enabled = page != SettingsPage.Main, onBack = back)
+
+    when (page) {
+        SettingsPage.Main -> SafeScreen("הגדרות", onBack = back) {
+            NavRow("התראות", "כמה, איך, שיחות מושתקות ודוגמה") { page = SettingsPage.Alerts }
+            NavRow("מה נבדק", "מה שאני כותבת, מקבלת, ובאילו אפליקציות") { page = SettingsPage.Checked }
+            NavRow("פרטיות", "שליחה לשרת, מה נקרא ומה נשמר") { page = SettingsPage.Privacy }
+            NavRow("מתקדם", "רק אם משהו לא עובד") { page = SettingsPage.Advanced }
         }
 
-        Section("כמה התראות לקבל", SensitivityLevel.of(s.threshold).title) {
-            SensitivityLevel.entries.forEach { level ->
-                LevelRow(level, selected = level == SensitivityLevel.of(s.threshold)) {
-                    AppState.update { it.copy(threshold = level.threshold) }
-                }
-            }
-            Hint("בכל בחירה תקבלי התראה על איום, סחיטה, בקשה מינית או פגיעה עצמית.")
-        }
-
-        Section("איפה SafeKeys בודקת", "המקלדת, ההודעות והאפליקציות") {
-            SwitchRow("לפני שאני שולחת", "הצעה לניסוח אחר כשאת כותבת במקלדת SafeKeys.", s.keyboardEnabled) { v ->
-                AppState.update { it.copy(keyboardEnabled = v) }
-            }
-            SwitchRow("הודעות שמגיעות אליי", "בדיקה של הודעות מתוך ההתראות, כשהשיחה סגורה.", s.notificationLayerEnabled) { v ->
-                AppState.update { it.copy(notificationLayerEnabled = v) }
-            }
-            SwitchRow("כשהשיחה פתוחה", "בדיקה של הודעות חדשות בזמן שאת בתוך השיחה.", s.screenLayerEnabled) { v ->
-                AppState.update { it.copy(screenLayerEnabled = v) }
-            }
+        SettingsPage.Alerts -> SafeScreen("התראות", onBack = back) {
+            NavRow("כמה התראות לקבל", "רגישות הזיהוי") { page = SettingsPage.Sensitivity }
             SwitchRow(
                 "הודעה קטנה מעל השיחה",
                 "כבוי: תקבלי התראה רגילה במקום.",
                 s.overlayEnabled,
                 enabled = s.screenLayerEnabled,
             ) { v -> AppState.update { it.copy(overlayEnabled = v) } }
+            NavRow("מסך עזרה מלא", "במצבי סכנה, גם כשהמסך נעול") { page = SettingsPage.FullHelp }
+            NavRow("שיחות שהשתקתי", if (mutedCount == 0) "אין" else "$mutedCount") { page = SettingsPage.Muted }
+            NavRow("איך זה נראה?", "התראה ומסך עזרה לדוגמה") { page = SettingsPage.Examples }
+        }
+
+        SettingsPage.Sensitivity -> SafeScreen("כמה התראות לקבל", onBack = back) {
+            val current = SensitivityLevel.of(s.threshold)
+            SensitivityLevel.entries.forEach { level ->
+                ChoiceRow(level.title, selected = level == current, subtitle = level.description) {
+                    AppState.update { it.copy(threshold = level.threshold) }
+                }
+            }
+            Hint("בכל בחירה תקבלי התראה על איום, סחיטה, בקשה מינית או פגיעה עצמית.")
+        }
+
+        SettingsPage.FullHelp -> SafeScreen("מסך עזרה מלא", "במצבי סכנה, גם כשהמסך נעול", onBack = back) {
+            InfoCard("מסך עזרה במצבי סכנה") {
+                Text(
+                    "באיום, סחיטה, בקשה מינית או פגיעה עצמית יופיע מסך עזרה מלא עם 105, 100 וער\"ן 1201, " +
+                        "גם כשהמסך נעול. הכפתורים רק פותחים את החייגן.",
+                )
+                Text(
+                    if (fullScreenOn) "ההרשאה פעילה." else "ההרשאה עדיין לא פעילה.",
+                    fontWeight = FontWeight.Bold,
+                )
+                BigButton("לאפשר התראות במסך מלא", main = !fullScreenOn) {
+                    openFullScreenIntentSettings(context)
+                }
+            }
+        }
+
+        SettingsPage.Muted -> SafeScreen("שיחות שהשתקתי", onBack = back) {
+            InfoCard {
+                BrandText("משיחה מושתקת לא תקבלי התראות, חוץ ממצבי סכנה.")
+                Text(
+                    if (mutedCount == 0) "אין שיחות מושתקות" else "$mutedCount שיחות מושתקות",
+                    fontWeight = FontWeight.Bold,
+                )
+                if (mutedCount > 0) {
+                    BigButton("לבטל את כל ההשתקות") { AppState.clearMuted() }
+                }
+            }
+        }
+
+        SettingsPage.Examples -> SafeScreen("איך זה נראה?", "דוגמה בלבד. לא נשלח שום דבר.", onBack = back) {
+            if (notificationsOn) {
+                BigButton("להציג התראה לדוגמה") { showTestAlert(context) }
+            } else {
+                InfoCard {
+                    BrandText("כדי לראות התראה לדוגמה, צריך לאשר התראות מ-SafeKeys.")
+                    BigButton("לאשר התראות", main = true) { openAppNotificationSettings(context) }
+                }
+            }
+            BigButton("להציג מסך עזרה לדוגמה") {
+                context.startActivity(DangerActivity.intent(context, setOf(Category.THREAT)))
+            }
+        }
+
+        SettingsPage.Checked -> SafeScreen("מה נבדק", onBack = back) {
+            ToggleRow("לפני שאני שולחת", s.keyboardEnabled, "הצעה לניסוח אחר במקלדת SafeKeys") { v ->
+                AppState.update { it.copy(keyboardEnabled = v) }
+            }
+            ToggleRow("הודעות שמגיעות אליי", s.notificationLayerEnabled, "מתוך ההתראות, כשהשיחה סגורה") { v ->
+                AppState.update { it.copy(notificationLayerEnabled = v) }
+            }
+            ToggleRow("כשהשיחה פתוחה", s.screenLayerEnabled, "הודעות חדשות בזמן שאת בתוך השיחה") { v ->
+                AppState.update { it.copy(screenLayerEnabled = v) }
+            }
 
             Text("באילו אפליקציות?", fontWeight = FontWeight.Bold)
             for (key in MonitoredAppKeys.ALL) {
@@ -124,23 +198,8 @@ private fun SettingsScreen() {
             Hint("SafeKeys לא קוראת הודעות באף אפליקציה אחרת.")
         }
 
-        IncognitoCard()
-
-        Section("שיחות שהשתקתי", if (mutedCount == 0) "אין" else "$mutedCount") {
-            Text("משיחה מושתקת לא תקבלי התראות, חוץ ממצבי סכנה.")
-            if (mutedCount > 0) {
-                OutlinedButton(onClick = { AppState.clearMuted() }) { Text("לבטל את כל ההשתקות") }
-            }
-        }
-
-        StatsSection()
-
-        Section("שליחה לשרת לניתוח", if (s.serverAnalysisEnabled) "פעיל" else "כבוי") {
-            SwitchRow(
-                "לשלוח הודעות נכנסות לניתוח בשרת",
-                PrivacyTexts.SETTINGS_SWITCH,
-                s.serverAnalysisEnabled,
-            ) { v ->
+        SettingsPage.Privacy -> SafeScreen("פרטיות", "מה נשמר ומה לא", onBack = back) {
+            ToggleRow("לשלוח לניתוח בשרת", s.serverAnalysisEnabled, "הודעות שקיבלתי וטיוטות שלי") { v ->
                 if (v) {
                     // Turning it on always goes through the explicit consent step.
                     context.startActivity(
@@ -153,25 +212,41 @@ private fun SettingsScreen() {
                 }
             }
             ServerStatusLine(context, enabled = s.serverAnalysisEnabled)
-        }
-
-        Section("פרטיות", "מה נשמר ומה לא") {
-            BrandText(PrivacyTexts.SETTINGS_PRIVACY)
-            OutlinedButton(onClick = {
+            InfoCard {
+                BrandText(PrivacyTexts.SETTINGS_PRIVACY)
+            }
+            BigButton("מה SafeKeys קוראת ושומרת") {
                 context.startActivity(Intent(context, ConsentActivity::class.java))
-            }) { BrandText("מה SafeKeys קוראת ושומרת") }
+            }
         }
 
-        Section("מתקדם", "רק אם משהו לא עובד כמו שצריך") {
+        SettingsPage.Advanced -> SafeScreen("מתקדם", "רק אם משהו לא עובד כמו שצריך", onBack = back) {
             SwitchRow(
                 "SafeKeys מתבלבלת בין ההודעות שלי לשל אחרים",
                 "הפעילי אם הטלפון בעברית והאפליקציה באנגלית, או להפך.",
                 s.flipChatSides,
                 enabled = s.screenLayerEnabled,
             ) { v -> AppState.update { it.copy(flipChatSides = v) } }
-            DictionaryOptions(context)
+            InfoCard {
+                DictionaryOptions(context)
+            }
         }
     }
+}
+
+/** Changes each time this screen comes back to the foreground. */
+@Composable
+private fun rememberResumeTick(): Int {
+    val tick = remember { mutableIntStateOf(0) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) tick.intValue++
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return tick.intValue
 }
 
 private fun toggledApps(s: AppSettings, key: String, checked: Boolean): String {
@@ -181,51 +256,7 @@ private fun toggledApps(s: AppSettings, key: String, checked: Boolean): String {
 }
 
 @Composable
-private fun LevelRow(level: SensitivityLevel, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(level.title, fontWeight = FontWeight.Bold)
-            Hint(level.description)
-        }
-    }
-}
-
-@Composable
 private fun Hint(text: String) = BrandText(text, style = MaterialTheme.typography.bodySmall)
-
-@Composable
-private fun StatsSection() {
-    var stats by remember { mutableStateOf<List<DailyStat>?>(null) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        stats = withContext(Dispatchers.IO) { AppState.statsForLastDays(7) }
-    }
-
-    Section("הסיכום שלי", "7 הימים האחרונים") {
-        val list = stats
-        if (list == null) {
-            Text("טוען…")
-        } else {
-            val incoming = list.filter { it.source != StatSource.KEYBOARD }
-            fun count(sev: Severity) = incoming.filter { it.severity == sev.rank }.sumOf { it.count }
-            val outgoing = list.filter { it.source == StatSource.KEYBOARD }.sumOf { it.count }
-            Text("הודעות שקיבלת: ${count(Severity.LOW)} לא נעימות · ${count(Severity.MEDIUM)} פוגעות · ${count(Severity.HIGH)} מדאיגות")
-            Text("הצעות ניסוח לפני שליחה: $outgoing")
-            Text(
-                "נשמרים רק מספרים, בלי הודעות ובלי שמות.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            OutlinedButton(onClick = {
-                AppState.clearStats()
-                scope.launch { stats = emptyList() }
-            }) { Text("למחוק את הסיכום") }
-        }
-    }
-}
 
 @Composable
 private fun DictionaryOptions(context: Context) {
@@ -238,42 +269,11 @@ private fun DictionaryOptions(context: Context) {
     Text("מילון המילים הפוגעות", fontWeight = FontWeight.Bold)
     Text(if (count < 0) "טוען…" else "$count מילים וביטויים")
     Hint("למי שמוסיפה מילים בקובץ ${ClassifierProvider.EXTRA_FILE_NAME}: טעינה מחדש מפעילה את השינוי.")
-    OutlinedButton(onClick = {
+    BigButton("לטעון את המילון מחדש") {
         scope.launch {
             val n = withContext(Dispatchers.IO) { ClassifierProvider.reload(context) }
             count = n
             Toast.makeText(context, "המילון נטען מחדש ($n)", Toast.LENGTH_SHORT).show()
-        }
-    }) { Text("לטעון את המילון מחדש") }
-}
-
-@Composable
-private fun Section(title: String, summary: String, content: @Composable () -> Unit) {
-    val expanded = rememberSaveable { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().clickable { expanded.value = !expanded.value }.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                BrandText(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Hint(summary)
-            }
-            Text(
-                if (expanded.value) "סגירה" else "פתיחה",
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        if (expanded.value) {
-            Column(
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { content() }
         }
     }
 }
@@ -356,4 +356,44 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
         Checkbox(checked = checked, onCheckedChange = onChange)
         Text(label)
     }
+}
+
+// Same intents as the setup screen in MainActivity, which is where these used to live.
+
+private fun openAppNotificationSettings(context: Context) {
+    context.startActivity(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+    )
+}
+
+private fun openFullScreenIntentSettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= 34) {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")),
+            )
+            return
+        } catch (e: Exception) {
+            // Fall through to the app's notification settings.
+        }
+    }
+    openAppNotificationSettings(context)
+}
+
+private fun showTestAlert(context: Context) {
+    val id = ConversationIds.of("test|SafeKeys")
+    val info = ConversationInfo(
+        conversationId = id,
+        packageName = "com.whatsapp",
+        appLabel = "וואטסאפ",
+        sender = "בדיקה",
+        severity = Severity.MEDIUM,
+        categories = setOf(Category.HUMILIATION),
+        count = 1,
+        lastFlaggedAt = System.currentTimeMillis(),
+        openConversation = null,
+    )
+    ConversationRegistry.put(info)
+    AlertNotifier.show(context, info, loud = true)
 }

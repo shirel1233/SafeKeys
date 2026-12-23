@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.sp
 import app.safekeys.data.AppState
 import app.safekeys.data.TrustedAdult
 import app.safekeys.ui.BigButton
@@ -40,6 +40,7 @@ import app.safekeys.ui.InfoCard
 import app.safekeys.ui.QuietButton
 import app.safekeys.ui.SafeKeysTheme
 import app.safekeys.ui.SafeScreen
+import app.safekeys.ui.SkTextSecondary
 
 /** Choose in advance who the help screens offer to call. */
 class TrustedAdultsActivity : ComponentActivity() {
@@ -66,7 +67,7 @@ private fun TrustedAdultsScreen(onDone: () -> Unit) {
         }
     }
 
-    SafeScreen("המבוגרים שלי") {
+    SafeScreen("המבוגרים שלי", onBack = onDone) {
         HeroCard("על מי את סומכת?") {
             Text("בחרי מבוגר שאת מרגישה בטוחה לדבר איתו: הורה, אחות גדולה, מורה או יועצת.")
             Text("אם יקרה משהו מדאיג, יופיע מיד כפתור להתקשר אליו.")
@@ -77,10 +78,12 @@ private fun TrustedAdultsScreen(onDone: () -> Unit) {
                 adults.forEach { adult ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(adult.name, fontWeight = FontWeight.Bold)
-                            Text(adult.phone, style = MaterialTheme.typography.bodySmall)
+                            Text(adult.name, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text(adult.phone, fontSize = 14.sp, color = SkTextSecondary)
                         }
-                        TextButton(onClick = { AppState.removeTrustedAdult(adult.phone) }) { Text("הסרה") }
+                        TextButton(onClick = { AppState.removeTrustedAdult(adult.phone) }) {
+                            Text("הסרה", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -102,7 +105,8 @@ private fun TrustedAdultsScreen(onDone: () -> Unit) {
 
         BrandText(
             "השם והמספר נשמרים רק בטלפון שלך. SafeKeys לא מתקשרת ולא שולחת כלום בלעדייך.",
-            style = MaterialTheme.typography.bodySmall,
+            fontSize = 13.sp,
+            color = SkTextSecondary,
         )
         BigButton("סיום", main = adults.isNotEmpty(), onClick = onDone)
     }

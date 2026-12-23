@@ -83,7 +83,7 @@ class SafeKeysIme : InputMethodService() {
 
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBackground(COLOR_STRIP, 18)
+            background = roundedBackground(COLOR_STRIP, 22)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { setMargins(dp(8), dp(6), dp(8), 0) }
@@ -97,7 +97,7 @@ class SafeKeysIme : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val warning = TextView(this).apply {
-            setTextColor(COLOR_KEY_TEXT)
+            setTextColor(COLOR_STRIP_TEXT)
             textDirection = View.TEXT_DIRECTION_RTL
             setTypeface(typeface, Typeface.BOLD)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -109,7 +109,7 @@ class SafeKeysIme : InputMethodService() {
             gravity = Gravity.CENTER
             minimumWidth = dp(48)
             minimumHeight = dp(48)
-            setTextColor(COLOR_ACCENT)
+            setTextColor(COLOR_STRIP_TEXT)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setOnClickListener {
                 dismissed = true
@@ -254,7 +254,7 @@ class SafeKeysIme : InputMethodService() {
                 else -> COLOR_KEY
             }
             backgroundTintList = null
-            background = roundedBackground(fill, 11)
+            background = roundedBackground(fill, 8)
             stateListAnimator = null
             minWidth = 0
             minimumWidth = 0
@@ -403,14 +403,14 @@ class SafeKeysIme : InputMethodService() {
         chips.removeAllViews()
         val suggestions = detection.suggestions.ifEmpty { SoftenSuggestions.forDetection(detection) }
         for (suggestion in suggestions) {
-            chips.addView(chip(suggestion, COLOR_CHIP) { replaceCurrentSentence(suggestion) })
+            chips.addView(chip(suggestion, COLOR_CHIP, COLOR_ACCENT, COLOR_ACCENT) { replaceCurrentSentence(suggestion) })
         }
         if (selfHarm) {
             // Help, not a rewrite. Both only open screens; nothing is called or sent.
-            chips.addView(chip("לדבר עם ער\"ן 1201", COLOR_HELP) {
+            chips.addView(chip("לדבר עם ער\"ן 1201", COLOR_HELP_BG, COLOR_HELP_TEXT, COLOR_HELP_STROKE) {
                 HelpActions.dial(this, Helpline.ERAN.number)
             })
-            chips.addView(chip("עזרה עכשיו", COLOR_HELP) {
+            chips.addView(chip("עזרה עכשיו", COLOR_HELP_BG, COLOR_HELP_TEXT, COLOR_HELP_STROKE) {
                 startActivity(DangerActivity.intent(this, detection.categories, outgoing = true))
             })
         }
@@ -418,13 +418,19 @@ class SafeKeysIme : InputMethodService() {
         strip.visibility = View.VISIBLE
     }
 
-    private fun chip(label: String, color: Int, onClick: () -> Unit) = TextView(this).apply {
+    private fun chip(
+        label: String,
+        fillColor: Int,
+        textColor: Int,
+        strokeColor: Int,
+        onClick: () -> Unit,
+    ) = TextView(this).apply {
         text = label
-        setTextColor(if (color == COLOR_HELP) Color.WHITE else COLOR_KEY_TEXT)
+        setTextColor(textColor)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         minimumHeight = dp(48)
         gravity = Gravity.CENTER
-        background = roundedBackground(color, 12)
+        background = roundedBackground(fillColor, 22, strokeColor)
         setPadding(dp(8), dp(6), dp(8), dp(6))
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             setMargins(dp(3), 0, dp(3), 0)
@@ -474,10 +480,11 @@ class SafeKeysIme : InputMethodService() {
         return false
     }
 
-    private fun roundedBackground(color: Int, radius: Int): RippleDrawable {
+    private fun roundedBackground(color: Int, radius: Int, strokeColor: Int? = null): RippleDrawable {
         val fill = GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
+            if (strokeColor != null) setStroke(dp(1), strokeColor)
         }
         return RippleDrawable(ColorStateList.valueOf(COLOR_PRESS), fill, null)
     }
@@ -501,13 +508,16 @@ class SafeKeysIme : InputMethodService() {
 
         // Home-screen palette (see SafeKeysUi.kt): lilac containers, pink strip, purple accent.
         private val COLOR_BG = Color.parseColor("#F0E5FC")
-        private val COLOR_STRIP = Color.parseColor("#FCE4EF")
+        private val COLOR_STRIP = Color.parseColor("#F8E1EA")
+        private val COLOR_STRIP_TEXT = Color.parseColor("#7A1542")
         private val COLOR_KEY = Color.parseColor("#FFFFFF")
         private val COLOR_KEY_ACTION = Color.parseColor("#F0E5FC")
         private val COLOR_KEY_TEXT = Color.parseColor("#302139")
         private val COLOR_ACCENT = Color.parseColor("#642B87")
         private val COLOR_CHIP = Color.parseColor("#FFFFFF")
-        private val COLOR_HELP = COLOR_ACCENT
+        private val COLOR_HELP_BG = Color.parseColor("#F8E1EA")
+        private val COLOR_HELP_TEXT = Color.parseColor("#7A1542")
+        private val COLOR_HELP_STROKE = Color.parseColor("#E3B3C6")
         private val COLOR_PRESS = Color.parseColor("#33642B87")
     }
 }

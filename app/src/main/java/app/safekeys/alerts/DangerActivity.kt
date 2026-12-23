@@ -197,13 +197,13 @@ private fun MainPage(
 ) {
     val adults by AppState.trustedAdults.collectAsState()
     SafeScreen(content.title) {
-        HeroCard(content.message) {
+        DangerHeroCard(content.message) {
             if (info != null && !outgoing) Text("הודעה מ-${info.sender} ב${info.appLabel}")
         }
 
-        TrustedAdultCallButtons(adults, locked, onDial)
+        TrustedAdultCallButtons(adults, locked, mainCount = 1, onDial = onDial)
         content.helplines.firstOrNull()?.let { line ->
-            BigButton(line.callLabel, main = true) { onDial(line.number) }
+            HelplineButton(line, main = true, onDial = onDial)
             Text(line.description, style = MaterialTheme.typography.bodySmall)
         }
         if (adults.isEmpty()) {
@@ -226,7 +226,7 @@ private fun MainPage(
 @Composable
 private fun StepsPage(steps: List<String>, onDone: () -> Unit) {
     var index by rememberSaveable { mutableIntStateOf(0) }
-    SafeScreen("מה לעשות עכשיו?", "צעד ${index + 1} מתוך ${steps.size}") {
+    SafeScreen("מה לעשות עכשיו?", "צעד ${index + 1} מתוך ${steps.size}", onBack = onDone) {
         HeroCard(steps[index])
         if (index < steps.lastIndex) BigButton("הבא", main = true) { index++ }
         else BigButton("למי להתקשר?", main = true, onClick = onDone)
@@ -243,18 +243,17 @@ private fun MorePage(
     onEvidence: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    SafeScreen("עוד עזרה") {
+    SafeScreen("עוד עזרה", onBack = onBack) {
         if (conversationId != null) {
             BigButton("לשמור הוכחה, לחסום או לדווח") { onEvidence(conversationId) }
         }
         content.helplines.drop(1).forEach { line ->
             InfoCard {
                 Text(line.description)
-                BigButton(line.callLabel) { onDial(line.number) }
+                HelplineButton(line, onDial = onDial)
             }
         }
         if (Helpline.CHILD_ONLINE in content.helplines) About105Card()
         DialerNote()
-        QuietButton("חזרה", onBack)
     }
 }

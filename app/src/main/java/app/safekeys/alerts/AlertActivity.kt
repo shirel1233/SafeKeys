@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import app.safekeys.data.AppState
 import app.safekeys.detection.Detection
@@ -145,7 +146,7 @@ private fun RepliesPage(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    SafeScreen("מה אפשר לענות?", "בחרי תשובה. היא תועתק, ואת מחליטה אם לשלוח.") {
+    SafeScreen("מה אפשר לענות?", "בחרי תשובה. היא תועתק, ואת מחליטה אם לשלוח.", onBack = onBack) {
         // Server suggestions come first, exactly as returned. They are shown only in the reply list.
         info?.suggestions.orEmpty().forEachIndexed { index, text ->
             InfoCard("ניסוח ${index + 1}") {
@@ -161,7 +162,7 @@ private fun RepliesPage(
                 if (reply.kind == ReplyKind.IGNORE) {
                     Text("מותר לא לענות. זו בחירה טובה.")
                     if (info != null && info.severity != Severity.HIGH) {
-                        BigButton("להשתיק את השיחה הזו") { onMute(info.conversationId) }
+                        QuietButton("להשתיק את השיחה הזו") { onMute(info.conversationId) }
                     }
                 } else {
                     val text = reply.text.orEmpty()
@@ -173,14 +174,13 @@ private fun RepliesPage(
                 }
             }
         }
-        QuietButton("חזרה", onBack)
     }
 }
 
 @Composable
 private fun EvidencePage(info: ConversationInfo?, onBack: () -> Unit) {
     val context = LocalContext.current
-    SafeScreen("לשמור הוכחה") {
+    SafeScreen("לשמור הוכחה", onBack = onBack) {
         InfoCard {
             Text("1. פתחי את השיחה.")
             Text("2. צלמי מסך: לחצי יחד על כפתור ההפעלה ועל הנמכת עוצמה.")
@@ -192,16 +192,16 @@ private fun EvidencePage(info: ConversationInfo?, onBack: () -> Unit) {
         }
         BrandText(
             "SafeKeys לא שומרת את ההודעות, ולכן צילום המסך הוא ההוכחה.",
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color(0xFF59465F),
         )
-        QuietButton("חזרה", onBack)
     }
 }
 
 @Composable
 private fun BlockPage(info: ConversationInfo?, onBack: () -> Unit) {
     val context = LocalContext.current
-    SafeScreen("לחסום או לדווח") {
+    SafeScreen("לחסום או לדווח", onBack = onBack) {
         InfoCard {
             Text("לפני שחוסמים, כדאי לצלם מסך.")
             Text(BlockReportGuide.forPackage(info?.packageName.orEmpty()))
@@ -209,7 +209,6 @@ private fun BlockPage(info: ConversationInfo?, onBack: () -> Unit) {
         if (info != null) {
             BigButton("לפתוח את השיחה", main = true) { HelpActions.openConversation(context, info) }
         }
-        QuietButton("חזרה", onBack)
     }
 }
 
@@ -217,7 +216,7 @@ private fun BlockPage(info: ConversationInfo?, onBack: () -> Unit) {
 private fun HelpPage(info: ConversationInfo?, onBack: () -> Unit) {
     val context = LocalContext.current
     val adults by AppState.trustedAdults.collectAsState()
-    SafeScreen("לדבר עם מישהו", "את לא צריכה להתמודד עם זה לבד.") {
+    SafeScreen("לדבר עם מישהו", "את לא צריכה להתמודד עם זה לבד.", onBack = onBack) {
         TrustedAdultCallButtons(adults, locked = false) { HelpActions.dial(context, it) }
         BigButton("לשלוח הודעה למבוגר", main = adults.isEmpty()) {
             HelpActions.shareText(
@@ -229,11 +228,10 @@ private fun HelpPage(info: ConversationInfo?, onBack: () -> Unit) {
             QuietButton("לבחור מראש מבוגר שאת סומכת עליו") { openTrustedAdults(context) }
         }
         for (line in listOf(Helpline.CHILD_ONLINE, Helpline.ERAN, Helpline.POLICE)) {
-            BigButton(line.callLabel) { HelpActions.dial(context, line.number) }
+            HelplineButton(line) { HelpActions.dial(context, it) }
         }
         DialerNote()
         About105Card()
-        QuietButton("חזרה", onBack)
     }
 }
 

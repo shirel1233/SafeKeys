@@ -3,30 +3,23 @@ package app.safekeys.settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import app.safekeys.data.AppState
 import app.safekeys.data.MonitoringRules
 import app.safekeys.detection.ClassifierProvider
+import app.safekeys.ui.BigButton
 import app.safekeys.ui.BrandText
 import app.safekeys.ui.HeroCard
+import app.safekeys.ui.QuietButton
 import app.safekeys.ui.SafeKeysTheme
 import app.safekeys.ui.SafeScreen
+import app.safekeys.ui.ToggleRow
 
 class ConsentActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,15 +95,21 @@ private fun ConsentScreen(
     var sendToServer by rememberSaveable { mutableStateOf(serverOn) }
     val isServerPage = pageIndex == serverPage
 
-    SafeScreen("פרטיות", "שלב ${pageIndex + 1} מתוך $totalPages") {
+    // Back arrow sits in the header (48dp), as in the mockups; the first page has none.
+    val onBack: (() -> Unit)? = if (pageIndex > 0) ({ pageIndex-- }) else null
+
+    SafeScreen("פרטיות", "שלב ${pageIndex + 1} מתוך $totalPages", onBack = onBack) {
         if (isServerPage) {
-            HeroCard("שליחה לשרת לניתוח (רשות)") {
+            HeroCard("לשלוח לניתוח בשרת (רשות)") {
                 serverPageParagraphs.forEach { BrandText(it, style = MaterialTheme.typography.bodyLarge) }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("לשלוח הודעות נכנסות לניתוח בשרת", style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = sendToServer, onCheckedChange = { sendToServer = it })
-            }
+            // The whole row is the switch. Off by default; the text says what is sent.
+            ToggleRow(
+                title = "לשלוח לניתוח בשרת",
+                checked = sendToServer,
+                subtitle = "הודעות שקיבלתי וטיוטות שלי",
+                onCheckedChange = { sendToServer = it },
+            )
         } else {
             val page = privacyPages[pageIndex]
             HeroCard(page.title) {
@@ -118,33 +117,19 @@ private fun ConsentScreen(
             }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (pageIndex > 0) {
-                OutlinedButton(onClick = { pageIndex-- }) { Text("חזרה") }
-            }
-            Button(
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    if (!isServerPage) {
-                        pageIndex++
-                    } else {
-                        onFinish(sendToServer)
-                    }
-                },
-            ) {
-                Text(
-                    when {
-                        !isServerPage -> "המשך"
-                        alreadyAccepted -> "שמירה"
-                        else -> "אני מסכימה"
-                    },
-                )
-            }
-        }
+        BigButton(
+            label = when {
+                !isServerPage -> "המשך"
+                alreadyAccepted -> "שמירה"
+                else -> "אני מסכימה"
+            },
+            main = true,
+            onClick = {
+                if (!isServerPage) pageIndex++ else onFinish(sendToServer)
+            },
+        )
         if (!alreadyAccepted) {
-            TextButton(onClick = onDecline, modifier = Modifier.fillMaxWidth()) {
-                Text("לא עכשיו")
-            }
+            QuietButton("לא עכשיו", onClick = onDecline)
         }
     }
 }

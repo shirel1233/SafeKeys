@@ -58,15 +58,22 @@ class ChatOverlay(private val service: AccessibilityService) {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
 
-        banner.addView(pill(if (info.severity == Severity.HIGH) "עזרה" else "מה לעשות?") {
-            if (info.severity == Severity.HIGH) {
-                service.startActivity(DangerActivity.intent(service, info.categories, info.conversationId))
-            } else {
-                openAlertScreen(info.conversationId, AlertActivity.SECTION_OVERVIEW)
-            }
-            hide()
-        })
-        banner.addView(pill("✕") { hide() })
+        val high = info.severity == Severity.HIGH
+        banner.addView(
+            pill(
+                label = if (high) "עזרה" else "מה לעשות?",
+                fill = if (high) HELP_FILL else Color.WHITE,
+                text = if (high) HELP_TEXT else ACCENT,
+            ) {
+                if (high) {
+                    service.startActivity(DangerActivity.intent(service, info.categories, info.conversationId))
+                } else {
+                    openAlertScreen(info.conversationId, AlertActivity.SECTION_OVERVIEW)
+                }
+                hide()
+            },
+        )
+        banner.addView(pill("✕", Color.argb(60, 255, 255, 255), Color.WHITE) { hide() })
 
         val wrapper = FrameLayout(service).apply {
             setPadding(dp(12), 0, dp(12), 0)
@@ -104,14 +111,17 @@ class ChatOverlay(private val service: AccessibilityService) {
         }
     }
 
-    private fun pill(label: String, onClick: () -> Unit) = TextView(service).apply {
-        text = label
-        setTextColor(Color.WHITE)
+    private fun pill(label: String, fill: Int, text: Int, onClick: () -> Unit) = TextView(service).apply {
+        this.text = label
+        setTextColor(text)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        gravity = Gravity.CENTER
+        minimumWidth = dp(48)
+        minimumHeight = dp(48)
         setPadding(dp(12), dp(6), dp(12), dp(6))
         background = GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
-            setColor(Color.argb(60, 255, 255, 255))
+            cornerRadius = dp(22).toFloat()
+            setColor(fill)
         }
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -140,5 +150,10 @@ class ChatOverlay(private val service: AccessibilityService) {
 
     private companion object {
         const val VISIBLE_MS = 8_000L
+
+        // Home-screen palette (see SafeKeysUi.kt and docs/design/RULES.md).
+        val ACCENT: Int = Color.parseColor("#642B87")
+        val HELP_FILL: Int = Color.parseColor("#F8E1EA")
+        val HELP_TEXT: Int = Color.parseColor("#7A1542")
     }
 }
