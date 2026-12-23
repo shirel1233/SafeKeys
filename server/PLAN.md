@@ -1,26 +1,30 @@
 # SafeKeys AI Backend Plan
 
-Source spec: [safekeys_ai_backend_spec.md](C:\Users\danie\Downloads\safekeys_ai_backend_spec.md). Backend only. Android client, dashboard UI, databases, media, and social-network integrations stay out of scope.
+Source spec: [SPEC.md](./SPEC.md). Backend only. Android client, dashboard UI, databases, media, and social-network integrations stay out of scope.
 
 ## Orchestrator role
 
 After this plan is accepted, the parent agent leaves plan mode, creates a long-running goal for end-to-end delivery of this backend, and writes this plan to `PLAN.md` at the project root. The parent agent does not implement feature modules itself. It freezes shared contracts, starts one agent per phase below, parallelizes independent phases, integrates their results, and accepts the feature only after HTTP checks pass.
 
-Project root: `C:\Users\danie\safekeys-ai`. Application code lives in `backend/`. The agent workspace root moves there before any implementation writes.
+Project root: `SafeKeys` repo. Application code lives in `server/`. Run the app with `uvicorn main:app` from that directory.
 
 ## Product decisions
 
-- Stack: Python 3.11+, FastAPI, Uvicorn on port 8000, LangGraph, LangChain OpenAI, model `gpt-4o-mini`, key from `backend/.env` as `OPENAI_API_KEY`. Swagger stays at `/docs`.
+- Stack: Python 3.11+, FastAPI, Uvicorn on port 8000, LangGraph, LangChain OpenAI, model `gpt-4o-mini`, key from `server/.env` as `OPENAI_API_KEY`. Swagger stays at `/docs`.
 - Zero data retention: conversation text exists only in process RAM. No database, no message writes to disk, and no message text in logs or telemetry.
-- Each conversation keeps at most the last 10 anonymized messages. A window is dropped 15 minutes after its last activity, and immediately on `POST /reset` for one id or for every id.
+- Each conversation keeps at most the last 10 anonymized messages (each with a speaker role). A window is dropped 15 minutes after its last activity, and immediately on `POST /reset` for one id or for every id.
 - Routing uses the numeric risk score. Below `0.4` is LOW and the graph ends immediately. `0.4` through `0.79` is MEDIUM and runs Co-Pilot only. `0.8` and above is HIGH and runs Co-Pilot and Guardian. On HIGH those two agents run side by side, then join, so the latency target of 400–800 ms stays realistic.
 - Repeated minor harm is deterministic, not left to the model: three LOW outcomes in the same conversation inside 10 minutes set an escalation flag and promote that turn to MEDIUM so Co-Pilot runs and the client can show a stronger alert. Promotion does not invent a HIGH emergency. Self-harm, threats, extortion, sexual harassment, and requests for photos from a minor stay at the Pattern Agent’s own score, with self-harm kept strictly sensitive.
-- Co-Pilot returns exactly three short, natural, non-preachy alternatives in simple teen-friendly Hebrew. Guardian sets the emergency flag and names hotlines 105, 1201, 100, and 101. Telemetry receives only anonymous facts: time, severity, threat category, escalation flag, and whether redaction tokens such as `[PHONE]` or `[LOCATION]` were present. Never the message text.
+- Transcripts label each line **Peer** (incoming from someone else) or **You** (outgoing draft from the teenager). Pattern scores harm aimed at the user (peer lines) and harmful outgoing drafts (user lines). Co-Pilot returns exactly three short, natural, non-preachy alternatives in simple teen-friendly Hebrew: if the latest line is **You**, three softer outgoing phrasings; if **Peer**, three short replies the user could send back. Guardian sets the emergency flag and names hotlines 105, 1201, 100, and 101. Telemetry receives only anonymous facts: time, severity, threat category, escalation flag, and whether redaction tokens such as `[PHONE]` or `[LOCATION]` were present. Never the message text.
 - The spec’s public modules stay `main.py` and `agents.py`. Supporting modules (`schemas`, memory, telemetry) exist so parallel agents do not edit the same files.
+
+### Client expectations (not implemented in this repo)
+
+The mobile client may send both incoming and outgoing text on the same `conversation_id`. It should send `role: "peer"` for notifications and screen-layer messages and `role: "user"` for keyboard drafts. Omitted `role` defaults to `peer` for backward compatibility.
 
 ## Shared contracts (frozen before parallel work)
 
-- `POST /analyze` takes an anonymized text payload plus a conversation id. It returns severity (`LOW`, `MEDIUM`, or `HIGH`), risk score from `0.0` to `1.0`, escalation status, up to three suggested responses when severity is MEDIUM or HIGH, and an emergency flag (plus hotline list) only on HIGH.
+- `POST /analyze` takes an anonymized `text` payload, a `conversation_id`, and an optional `role` (`peer` or `user`; default `peer`). It returns severity (`LOW`, `MEDIUM`, or `HIGH`), risk score from `0.0` to `1.0`, escalation status, up to three suggested responses when severity is MEDIUM or HIGH, and an emergency flag (plus hotline list) only on HIGH.
 - `GET /telemetry` returns an anonymous escalation timeline, threat-category counts, and redaction-proof entries with no personal text.
 - `POST /reset` clears one conversation window or all windows.
 - Input is assumed pre-redacted by the client. The backend still refuses to copy raw text into telemetry or logs.
@@ -33,17 +37,17 @@ Create the project, dependency list, env template with a placeholder key (no rea
 
 Start these three agents together. Each owns only its files and includes focused tests for its module.
 
-- Memory agent: thread-safe RAM windows, 10-message cap, 15-minute expiry checked on access so stale windows disappear without a database, reset of one or all conversations, and the recent LOW timestamps used by the escalation rule. Stores anonymized text only in that RAM window.
+- Memory agent: thread-safe RAM windows, 10-message cap, 15-minute expiry checked on access so stale windows disappear without a database, reset of one or all conversations, and the recent LOW timestamps used by the escalation rule. Each stored line keeps anonymized text and `MessageRole` (`peer` or `user`).
 - Telemetry agent: in-memory anonymous aggregates and timeline for the dashboard contract, including threat categories and redaction-token proof. Reject any API that would accept message body text.
-- Graph agent: Pattern, Co-Pilot, and Guardian in LangGraph, structured outputs, system prompts (humor versus harm, strict self-harm sensitivity, Hebrew Co-Pilot voice), conditional edges, immediate END under `0.4`, and parallel Co-Pilot plus Guardian on HIGH. LLM calls must be replaceable in tests.
+- Graph agent: Pattern, Co-Pilot, and Guardian in LangGraph, structured outputs, system prompts (humor versus harm, peer versus user lines, strict self-harm sensitivity, Hebrew Co-Pilot voice with outgoing-versus-reply mode), conditional edges, immediate END under `0.4`, and parallel Co-Pilot plus Guardian on HIGH. LLM calls must be replaceable in tests.
 
 ## Phase 2 — HTTP integration (one agent, after Phase 1)
 
-Wire `backend/main.py`: app startup, the three routes, Swagger, reading the env key, calling memory then the graph, applying the three-LOW escalation promotion before Co-Pilot when the graph would have ended, recording anonymous telemetry after a successful analysis, and purging expired windows on requests. No message content in server logs.
+Wire `server/main.py`: app startup, the three routes, Swagger, reading the env key, calling memory then the graph with a labeled transcript, applying the three-LOW escalation promotion before Co-Pilot when the graph would have ended, recording anonymous telemetry after a successful analysis, and purging expired windows on requests. Persist `role` on append. No message content in server logs.
 
 ## Phase 3 — Parallel verification (after Phase 2)
 
-- HTTP agent: exercise `/analyze`, `/telemetry`, and `/reset` through the API with a fake model. Cover benign early exit, MEDIUM with three alternatives, HIGH with emergency flag plus an anonymous telemetry event, three LOWs inside 10 minutes escalating, reset clearing context, tokenized PII staying out of telemetry, and expiry of a window past 15 minutes.
+- HTTP agent: exercise `/analyze`, `/telemetry`, and `/reset` through the API with a fake model. Cover benign early exit, MEDIUM with three alternatives, HIGH with emergency flag plus an anonymous telemetry event, three LOWs inside 10 minutes escalating, reset clearing context, tokenized PII staying out of telemetry, expiry of a window past 15 minutes, default `peer` when `role` is omitted, explicit `user` on the wire and in the graph input, and mixed peer/user windows in one conversation id.
 - Privacy pass (orchestrator): confirm there is no database client, no message logging, telemetry payloads cannot carry conversation text, and `.env` is not treated as source to commit.
 
 ## Phase 4 — Orchestrator acceptance

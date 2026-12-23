@@ -42,7 +42,7 @@ class SafeKeysApiClient(
     override suspend fun analyze(
         conversationId: String,
         text: String,
-        role: AnalyzeMessageRole = AnalyzeMessageRole.PEER,
+        role: AnalyzeMessageRole,
     ): ApiResult<ServerVerdict> {
         val body = gson.toJson(
             AnalyzeRequestDto(
